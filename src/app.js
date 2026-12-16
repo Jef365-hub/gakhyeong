@@ -1,4 +1,4 @@
-import { markings, calculate, parseNum, visibleValues } from './calc.js';
+import { markings, calculate, parseNum, visibleValues, nextCell } from './calc.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
 
@@ -60,7 +60,7 @@ function cardHtml(r) {
   const c = calculate(r);
   const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
   return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${esc(r.equipNo) || '(장비번호 없음)'}</b>
-    <small>${esc(r.location) || '위치 미입력'} · ${size}</small></div>
+    <small>${esc(r.date)} · ${esc(r.location) || '위치 미입력'} · ${size}</small></div>
     <div class="chip ${state(c)}">${c.pct === null ? '-' : f1(c.pct) + '%'}</div></a>`;
 }
 
@@ -72,7 +72,8 @@ function renderEdit(rec) {
     <div class="sec">
       <div class="row"><div class="f"><label>장비번호</label><input data-k="equipNo" value="${esc(rec.equipNo)}"></div>
         <div class="f"><label>측정위치</label><input data-k="location" value="${esc(rec.location)}"></div></div>
-      <div class="row"><div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
+      <div class="row"><div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div>
+        <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
       <div class="row">
         <div class="f"><label>가로(mm)</label><input data-n="w" inputmode="numeric" value="${num(rec.w)}"></div>
         <div class="f"><label>세로(mm)</label><input data-n="h" inputmode="numeric" value="${num(rec.h)}"></div>
@@ -125,10 +126,13 @@ function renderEdit(rec) {
         buildResult();
       });
       el.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
+        if (e.key !== 'Enter' && e.keyCode !== 13) return;
         e.preventDefault();
-        const inputs = [...$('#grid').querySelectorAll('input')];
-        inputs[inputs.indexOf(el) + 1]?.focus();
+        // 같은 열 아래 칸, 열 끝이면 다음 열 맨 위, 마지막이면 키보드 닫기
+        const rows = visibleValues(cur()).length, cols = rows ? visibleValues(cur())[0].length : 0;
+        const nx = nextCell(+el.dataset.r, +el.dataset.c, rows, cols);
+        if (nx) $('#grid').querySelector(`input[data-r="${nx[0]}"][data-c="${nx[1]}"]`)?.focus();
+        else el.blur();
       });
       el.addEventListener('focus', () => el.select());
     });

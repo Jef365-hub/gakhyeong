@@ -72,13 +72,13 @@ function zip(files) {
 }
 
 export function buildXlsx(records, author) {
-  const summary = [['번호', '장비번호', '측정위치', '공조지역', '가로(mm)', '세로(mm)', '설계풍량(CMH)',
+  const summary = [['번호', '작성일자', '장비번호', '측정위치', '공조지역', '가로(mm)', '세로(mm)', '설계풍량(CMH)',
     '측정점수', '평균풍속(m/s)', '실측풍량(CMH)', '설계대비(%)', '비고', '작성자', '수정시각']];
   const values = [['번호', '장비번호', '행', '열', '풍속(m/s)']];
   records.forEach((rec, i) => {
     const no = i + 1;
     const c = calculate(rec);
-    summary.push([no, rec.equipNo, rec.location, rec.zone, rec.w, rec.h, rec.designCmh, c.filled,
+    summary.push([no, rec.date, rec.equipNo, rec.location, rec.zone, rec.w, rec.h, rec.designCmh, c.filled,
       round(c.avgVel, 2), c.flowCmh === null ? null : Math.round(c.flowCmh), round(c.pct, 1),
       rec.note, author, stamp(rec.updatedAt)]);
     visibleValues(rec).forEach((row, r) => row.forEach((v, k) => {

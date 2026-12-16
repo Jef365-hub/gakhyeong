@@ -50,3 +50,17 @@ export function parseNum(text) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+// 엔터 이동: 같은 열 아래로, 열 끝이면 다음 열 맨 위로(피토관을 한 구멍에서 내려가며 잰 뒤 다음 구멍으로). 마지막이면 null.
+export function nextCell(r, c, rows, cols) {
+  if (r + 1 < rows) return [r + 1, c];
+  if (c + 1 < cols) return [0, c + 1];
+  return null;
+}
+
+// 로컬 날짜 YYYY-MM-DD
+export function isoDate(t = Date.now()) {
+  const d = new Date(t);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

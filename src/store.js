@@ -1,4 +1,4 @@
-import { cellCount, resizeValues } from './calc.js';
+import { cellCount, resizeValues, isoDate } from './calc.js';
 
 const KEY = 'gak-sheet-v1';
 
@@ -10,14 +10,14 @@ export function createStore(storage) {
   let state = { records: [], author: '' };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const blank = () => ({
-    id: newId(), equipNo: '', location: '', zone: '', w: null, h: null,
+    id: newId(), date: isoDate(), equipNo: '', location: '', zone: '', w: null, h: null,
     designCmh: null, note: '', values: [], updatedAt: Date.now(),
   });
   try {
     const p = JSON.parse(storage.getItem(KEY));
     if (p && Array.isArray(p.records)) {
       const clean = p.records.filter((r) => r && typeof r === 'object' && !Array.isArray(r))
-        .map((r) => ({ ...blank(), ...r, values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [] }));
+        .map((r) => ({ ...blank(), ...r, date: typeof r.date === 'string' && r.date ? r.date : isoDate(Number(r.updatedAt) || Date.now()), values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [] }));
       state = { records: clean, author: String(p.author ?? '') };
     }
   } catch { /* 깨진 데이터는 빈 상태로 시작 */ }
