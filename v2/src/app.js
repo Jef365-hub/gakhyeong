@@ -1,0 +1,307 @@
+import { markings, calculate, parseNum, parseSigned, visibleValues, nextCell } from './calc.js';
+import { KINDS, POSITIONS, STATIC_ITEMS, posLabel } from './model.js';
+import { createStore } from './store.js';
+import { buildXlsx } from './xlsx.js';
+
+const store = createStore(localStorage);
+const app = document.getElementById('app');
+const $ = (s) => app.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const num = (n) => (n === null || n === undefined ? '' : String(n));
+const f2 = (n) => (n === null ? '-' : n.toFixed(2));
+const f0 = (n) => (n === null ? '-' : Math.round(n).toLocaleString('ko-KR'));
+const f1 = (n) => (n === null ? '-' : n.toFixed(1));
+const state = (c) => (c.pct === null ? 'na' : c.out ? 'bad' : 'ok');
+const siteName = (id) => store.sites().find((s) => s.id === id)?.name ?? '';
+const safe = (s) => String(s).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+let filter = 'all'; // 현장 화면의 대상 필터
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+const attempt = (fn) => { try { return fn(); } catch (e) { toast(e.message); return undefined; } };
+
+async function exportFile(records, tag = '') {
+  if (!records.length) return toast('내보낼 기록이 없습니다');
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const name = `각형측정_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${tag ? '_' + safe(tag) : ''}.xlsx`;
+  const ctx = { siteName, statics: store.staticRows(records) };
+  const file = new File([buildXlsx(records, store.getAuthor(), ctx)], name,
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('다운로드 폴더에 저장했습니다. 카톡에서 파일로 보내세요');
+}
+
+// 현장 고르기 (이동용)
+function pickSite(excludeId) {
+  return new Promise((resolve) => {
+    const others = store.sites().filter((s) => s.id !== excludeId);
+    if (!others.length) { toast('이동할 다른 현장이 없습니다'); return resolve(null); }
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = `<div class="sheet"><b>이동할 현장을 고르세요</b>${others.map((s) =>
+      `<button class="btn g" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}<button class="btn d" data-id="">취소</button></div>`;
+    ov.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b && e.target !== ov) return;
+      ov.remove(); resolve(b ? b.dataset.id || null : null);
+    });
+    document.body.appendChild(ov);
+  });
+}
+
+// ---------- 홈 (현장 목록) ----------
+function renderHome() {
+  const sites = store.sites();
+  app.innerHTML = `
+    <div class="top">각형 풍량 측정 <small>v2</small></div>
+    <div class="sec"><div class="row"><div class="f"><label>작성자 (내보내기에 들어갑니다)</label>
+      <input id="author" value="${esc(store.getAuthor())}" autocomplete="off"></div></div></div>
+    ${sites.length ? sites.map((s) => `<a class="card" href="#/s/${esc(s.id)}"><div><b>${esc(s.name)}</b>
+      <small>측정 ${store.countIn(s.id)}건</small></div><span class="arrow">›</span></a>`).join('')
+      : '<div class="empty">현장을 먼저 등록하세요.<br>아래 「+ 현장명 추가」를 누르세요.</div>'}
+    <div class="btns"><button class="btn" id="addSiteBtn">+ 현장명 추가</button></div>
+    <div class="sec" id="addRow" hidden><div class="row"><div class="f"><label>현장명 (40자까지)</label>
+      <input id="siteInput" maxlength="40" autocomplete="off"></div>
+      <button class="btn" id="addSiteOk" style="flex:0 0 80px;align-self:flex-end">추가</button></div></div>
+    <div class="btns"><button class="btn g" id="expAll">엑셀 내보내기(전체)</button>
+      <button class="btn g" id="impV1">기존(v1) 기록 가져오기</button></div>`;
+  $('#author').addEventListener('input', (e) => store.setAuthor(e.target.value));
+  const add = () => {
+    const s = attempt(() => store.addSite($('#siteInput').value));
+    if (s) location.hash = '#/s/' + s.id;
+  };
+  $('#addSiteBtn').onclick = () => { $('#addRow').hidden = false; $('#siteInput').focus(); };
+  $('#addSiteOk').onclick = add;
+  $('#siteInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  $('#expAll').onclick = () => exportFile(sites.flatMap((s) => store.list(s.id)));
+  $('#impV1').onclick = () => {
+    const n = store.importV1();
+    toast(n ? `${n}건을 가져왔습니다 (미분류 현장)` : '가져올 새 기록이 없습니다');
+    renderHome();
+  };
+}
+
+// ---------- 현장 (장비별 묶음) ----------
+function renderSite(site) {
+  const all = store.list(site.id);
+  const recs = filter === 'all' ? all : all.filter((r) => r.kind === filter);
+  const groups = [];
+  for (const r of recs) {
+    const key = String(r.equipNo ?? '').trim();
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { key, items: [] }));
+    g.items.push(r);
+  }
+  const chips = [['all', '전체'], ['ahu', '공조기'], ['fan', '송풍기']];
+  app.innerHTML = `
+    <div class="top"><a href="#/">◂ 홈</a><span>${esc(site.name)}</span><span style="width:40px"></span></div>
+    <div class="sec"><div class="seg">${chips.map(([k, l]) =>
+      `<button type="button" class="opt ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div></div>
+    <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
+    ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
+      : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
+    <div class="btns"><button class="btn g" id="expSite">이 현장 엑셀 내보내기</button></div>
+    <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
+  app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
+  $('#newRec').onclick = () => { location.hash = '#/r/' + store.create(site.id, filter === 'fan' ? 'fan' : 'ahu').id; };
+  $('#expSite').onclick = () => exportFile(all, site.name);
+  $('#renSite').onclick = () => {
+    const n = prompt('새 현장명', site.name);
+    if (n === null) return;
+    if (attempt(() => store.renameSite(site.id, n))) renderSite(store.sites().find((s) => s.id === site.id));
+  };
+  $('#delSite').onclick = () => {
+    const n = store.countIn(site.id);
+    if (!confirm(`'${site.name}' 현장과 안의 측정 ${n}건이 함께 삭제됩니다.\n삭제할까요?`)) return;
+    store.removeSite(site.id);
+    location.replace('#/');
+  };
+}
+
+function cardHtml(r) {
+  const c = calculate(r);
+  const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
+  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${esc(posLabel(r.kind, r.pos)) || '위치 미선택'}</b>
+    <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || '세부위치 없음'} · ${size}</small></div>
+    <div class="chip ${state(c)}">${c.pct === null ? '-' : f1(c.pct) + '%'}</div></a>`;
+}
+
+// ---------- 시트 ----------
+function renderEdit(rec) {
+  const id = rec.id;
+  const cur = () => store.get(id);
+  app.innerHTML = `
+    <div class="top"><a href="#/s/${esc(rec.siteId)}">◂ ${esc(siteName(rec.siteId))}</a><span>각형 풍량 측정</span><span style="width:20px"></span></div>
+    <div class="sec">
+      <div class="seg" id="kind">${Object.entries(KINDS).map(([k, l]) =>
+        `<button type="button" class="opt ${rec.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px">
+        <div class="f"><label>장비번호</label><input data-k="equipNo" value="${esc(rec.equipNo)}"></div>
+        <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
+      <div class="f" style="margin-bottom:8px"><label>측정위치</label><div class="seg" id="pos"></div></div>
+      <div class="row"><div class="f"><label>세부위치</label><input data-k="location" value="${esc(rec.location)}"></div>
+        <div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
+      <div class="row">
+        <div class="f"><label>가로(mm)</label><input data-n="w" inputmode="numeric" value="${num(rec.w)}"></div>
+        <div class="f"><label>세로(mm)</label><input data-n="h" inputmode="numeric" value="${num(rec.h)}"></div></div>
+      <div class="mk" id="mk"></div>
+      <div id="grid"></div>
+    </div>
+    <div class="res" id="res">
+      <div>설계풍속<b id="dv">-</b></div><div>평균풍속<b id="av">-</b></div>
+      <div class="in"><label>설계풍량 (CMH)</label><input data-n="designCmh" inputmode="decimal" autocomplete="off" value="${num(rec.designCmh)}"></div>
+      <div>실측풍량<b id="q">-</b></div>
+      <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
+    </div>
+    <div class="pts" id="pts"></div>
+    <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="share" id="share"></div></div>
+    <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
+      <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
+    <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
+    <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
+    <div class="sv">✓ 입력하면 자동 저장됩니다</div>`;
+
+  buildPos(); buildSize(); buildResult(); buildStatic();
+
+  app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
+    if (cur().kind === b.dataset.kind) return;
+    store.update(id, { kind: b.dataset.kind });
+    renderEdit(cur());
+  });
+  app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
+    store.update(id, { [el.dataset.k]: el.value });
+    if (el.dataset.k === 'equipNo') buildStatic();
+  }));
+  app.querySelectorAll('[data-n]').forEach((el) => el.addEventListener('input', () => {
+    store.update(id, { [el.dataset.n]: parseNum(el.value) });
+    if (el.dataset.n !== 'designCmh') buildSize();
+    buildResult();
+  }));
+  $('#dup').onclick = () => { location.hash = '#/r/' + store.duplicate(id).id; toast('복제했습니다'); };
+  $('#mv').onclick = async () => {
+    const to = await pickSite(cur().siteId);
+    if (!to) return;
+    attempt(() => store.moveRecord(id, to));
+    toast(`'${siteName(to)}' 현장으로 이동했습니다`);
+    location.hash = '#/s/' + to;
+  };
+  $('#del').onclick = () => {
+    if (!confirm('이 기록을 삭제할까요?')) return;
+    const sid = cur().siteId;
+    store.remove(id);
+    location.replace('#/s/' + sid);
+  };
+  $('#exp').onclick = () => exportFile([cur()], siteName(cur().siteId));
+
+  function buildPos() {
+    const r = cur();
+    $('#pos').innerHTML = POSITIONS[r.kind].map(([k, l]) =>
+      `<button type="button" class="opt ${r.pos === k ? 'on' : ''}" data-pos="${k}">${l}</button>`).join('');
+    $('#pos').querySelectorAll('[data-pos]').forEach((b) => b.onclick = () => {
+      store.update(id, { pos: cur().pos === b.dataset.pos ? '' : b.dataset.pos });
+      buildPos();
+    });
+  }
+
+  function buildSize() {
+    const r = cur();
+    const mw = markings(r.w), mh = markings(r.h);
+    const box = (title, m, len) => m.count
+      ? `${title} (${len} · ${m.count}칸)<br>첫 <b>${m.first}</b> · 간격 <b>${m.step}</b>`
+      : `${title}<br>길이를 입력하세요`;
+    $('#mk').innerHTML = `<div>${box('덕트 표기', mw, r.w)}</div><div>${box('피토관 표기', mh, r.h)}</div>`;
+    if (!mw.count || !mh.count) { $('#grid').innerHTML = ''; return; }
+    let t = '<table class="g"><tr><th></th>' + mw.positions.map((p, i) => `<th>${i + 1}<br>${p}</th>`).join('') + '</tr>';
+    visibleValues(r).forEach((row, ri) => {
+      t += `<tr><td class="h">${'ABCDEFGH'[ri]}<br>${mh.positions[ri]}</td>` +
+        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${num(v)}"></td>`).join('') + '</tr>';
+    });
+    $('#grid').innerHTML = t + '</table>';
+    $('#grid').querySelectorAll('input').forEach((el) => {
+      el.addEventListener('input', () => {
+        const v = cur().values.map((row) => row.slice());
+        v[+el.dataset.r][+el.dataset.c] = parseNum(el.value);
+        store.update(id, { values: v });
+        buildResult();
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.keyCode !== 13) return;
+        e.preventDefault();
+        // 같은 열 아래 칸, 열 끝이면 다음 열 맨 위, 마지막이면 키보드 닫기
+        const vv = visibleValues(cur());
+        const nx = nextCell(+el.dataset.r, +el.dataset.c, vv.length, vv.length ? vv[0].length : 0);
+        if (nx) $('#grid').querySelector(`input[data-r="${nx[0]}"][data-c="${nx[1]}"]`)?.focus();
+        else el.blur();
+      });
+      el.addEventListener('focus', () => el.select());
+    });
+  }
+
+  function buildResult() {
+    const c = calculate(cur());
+    $('#dv').textContent = c.designVel === null ? '-' : f2(c.designVel) + ' m/s';
+    $('#av').textContent = c.avgVel === null ? '-' : f2(c.avgVel) + ' m/s';
+    $('#q').textContent = c.flowCmh === null ? '-' : f0(c.flowCmh) + ' CMH';
+    $('#pct').className = 'pct ' + state(c);
+    $('#pv').textContent = c.pct === null ? '-' : f1(c.pct) + ' %';
+    $('#pt').textContent = c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위';
+    $('#pts').textContent = `측정점수 ${c.filled} / ${c.total} 점`;
+  }
+
+  function buildStatic() {
+    const r = cur();
+    const vals = store.getStatic(id);
+    $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)';
+    $('#st').innerHTML = STATIC_ITEMS[r.kind].map(([k, label, sign]) =>
+      `<div class="si"><label>${esc(label)}${sign ? ` <small>(${sign})</small>` : ''}</label><div class="sr">
+        <input data-s="${k}" inputmode="decimal" autocomplete="off" value="${num(vals[k])}">
+        <button type="button" class="pm" data-pm="${k}">±</button><span>Pa</span></div></div>`).join('');
+    $('#share').textContent = String(r.equipNo ?? '').trim()
+      ? `같은 현장의 '${String(r.equipNo).trim()}' ${KINDS[r.kind]} 시트와 정압값이 공유됩니다`
+      : '장비번호를 적으면 같은 장비의 다른 시트와 정압값이 공유됩니다';
+    $('#st').querySelectorAll('[data-s]').forEach((el) => el.addEventListener('input', () => {
+      store.setStatic(id, el.dataset.s, parseSigned(el.value));
+    }));
+    $('#st').querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => {
+      const el = $(`#st [data-s="${b.dataset.pm}"]`);
+      el.value = el.value.trim().startsWith('-') ? el.value.trim().slice(1) : '-' + el.value.trim();
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    });
+  }
+}
+
+// ---------- 라우팅 ----------
+function route() {
+  const h = location.hash;
+  let m;
+  if ((m = h.match(/^#\/r\/(.+)$/))) {
+    const rec = store.get(m[1]);
+    if (!rec) { location.replace('#/'); return; }
+    renderEdit(rec);
+  } else if ((m = h.match(/^#\/s\/(.+)$/))) {
+    const s = store.sites().find((x) => x.id === m[1]);
+    if (!s) { location.replace('#/'); return; }
+    renderSite(s);
+  } else renderHome();
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+route();
+navigator.storage?.persist?.(); // 저장 공간이 부족해도 현장 데이터를 지우지 않도록 요청
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
