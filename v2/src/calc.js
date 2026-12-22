@@ -58,6 +58,13 @@ export function nextCell(r, c, rows, cols) {
   return null;
 }
 
+// 앞 칸: nextCell의 반대(같은 열 위 칸, 맨 위면 앞 열의 맨 아래 칸, 처음이면 null)
+export function prevCell(r, c, rows) {
+  if (r > 0) return [r - 1, c];
+  if (c > 0) return [rows - 1, c - 1];
+  return null;
+}
+
 // 로컬 날짜 YYYY-MM-DD
 export function isoDate(t = Date.now()) {
   const d = new Date(t);

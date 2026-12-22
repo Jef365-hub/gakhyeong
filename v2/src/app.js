@@ -1,4 +1,4 @@
-import { markings, calculate, parseSigned, parseNum, freqEstimate, visibleValues, nextCell } from './calc.js';
+import { markings, calculate, parseSigned, parseNum, freqEstimate, prevCell, visibleValues, nextCell } from './calc.js';
 import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
@@ -264,6 +264,16 @@ function renderEdit(rec) {
         el.classList.toggle('neg', v[+el.dataset.r][+el.dataset.c] < 0);
         store.update(id, { values: v });
         buildResult();
+      });
+      // 백스페이스: 이 칸의 수치를 한 번에 지우고 앞 칸으로 이동(안드로이드 키보드는 beforeinput으로 받는다)
+      el.addEventListener('beforeinput', (e) => {
+        if (e.inputType !== 'deleteContentBackward') return;
+        e.preventDefault();
+        el.value = '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        const vv = visibleValues(cur());
+        const pv = prevCell(+el.dataset.r, +el.dataset.c, vv.length);
+        if (pv) $('#grid').querySelector(`input[data-r="${pv[0]}"][data-c="${pv[1]}"]`)?.focus();
       });
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.keyCode !== 13) return;
