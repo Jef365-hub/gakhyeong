@@ -1,8 +1,9 @@
 import { markings, calculate, parseSigned, parseNum, estimates, prevCell, visibleValues, nextCell } from './calc.js';
-import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, ductsOf, posLabel } from './model.js';
+import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, PHOTO_SLOTS, photoFileName, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
 import { renderSheetPng } from './capture.js';
+import { photoDb, processImage } from './photos.js';
 
 const store = createStore(localStorage);
 const app = document.getElementById('app');
@@ -106,6 +107,47 @@ function pickCapture() {
   });
 }
 
+// ---------- 명판 사진 ----------
+const eq = (r) => String(r.equipNo ?? '').trim();
+// 같은 현장·대상·장비번호인 시트들은 사진을 같이 쓴다(장비번호가 없으면 그 시트만)
+const photoGroup = (rec) => (eq(rec) ? store.list(rec.siteId).filter((r) => r.kind === rec.kind && eq(r) === eq(rec)) : [rec]);
+// 기록을 지울 때: 같은 장비의 다른 시트가 있으면 사진을 넘기고, 없으면 사진도 지운다
+async function photoCleanup(rec) {
+  try {
+    const sib = eq(rec) ? store.list(rec.siteId).find((r) => r.id !== rec.id && r.kind === rec.kind && eq(r) === eq(rec)) : null;
+    if (sib) await photoDb.reassign(rec.id, sib.id); else await photoDb.removeByRec(rec.id);
+  } catch { /* 사진 정리 실패가 기록 삭제를 막지 않게 한다 */ }
+}
+const mb = (b) => (b / 1048576).toFixed(b < 1048576 * 10 ? 1 : 0);
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const photoName = (rec, p, n) => {
+  const slotLabel = (PHOTO_SLOTS[rec.kind].find(([k]) => k === p.slot) || [])[1];
+  return slotLabel ? photoFileName(siteName(rec.siteId), rec.equipNo, slotLabel) : photoFileName(siteName(rec.siteId), rec.equipNo, '추가_' + p.label, n);
+};
+function viewPhoto(rec, p, n, done) {
+  const url = URL.createObjectURL(p.blob);
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="sheet"><img class="pbig" src="${url}" alt=""><small>${esc(p.label)}${p.saved ? ' · 사진첩에 저장함' : ''}</small>
+    <button class="btn" data-a="save">사진첩에 저장</button><button class="btn d" data-a="del">이 사진 삭제</button><button class="btn g" data-a="x">닫기</button></div>`;
+  ov.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b && e.target !== ov) return;
+    const a = b ? b.dataset.a : 'x';
+    if (a === 'save') { downloadBlob(p.blob, photoName(rec, p, n)); await photoDb.markSaved([p.id]); toast('사진첩에 저장했습니다'); }
+    else if (a === 'del') {
+      if (!confirm(`'${p.label}' 사진을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+      await photoDb.remove(p.id); toast('사진을 삭제했습니다');
+    }
+    URL.revokeObjectURL(url); ov.remove(); done();
+  });
+  document.body.appendChild(ov);
+}
+
 // 현장 고르기 (이동용)
 function pickSite(excludeId) {
   return new Promise((resolve) => {
@@ -154,7 +196,7 @@ function leavePrompt() {
     ov.remove();
     if (b.dataset.a === 'stay') { location.hash = '#/r/' + d.id; return; }
     if (b.dataset.a === 'discard') {
-      if (d.isNew) store.remove(d.id); else store.restoreRecord(d.id, d.snap);
+      if (d.isNew) { photoCleanup(r); store.remove(d.id); } else store.restoreRecord(d.id, d.snap);
       toast(d.isNew ? '새 측정을 삭제했습니다' : '변경을 버렸습니다');
     } else toast('저장했습니다');
     setDraft(null);
@@ -247,6 +289,7 @@ function renderSite(site) {
     if (!r) return;
     const name = `${r.equipNo || '장비번호 없음'} ${posLabel(r.kind, r.pos) || ''} (${r.date})`.replace(/\s+/g, ' ');
     if (!confirm(`'${name}' 측정 기록을 삭제할까요?\n삭제 직전 상태가 자동 저장되어 홈의 「되돌리기」로 복구할 수 있습니다.`)) return;
+    photoCleanup(r);
     store.remove(r.id);
     renderSite(site);
     toast('삭제했습니다');
@@ -262,6 +305,7 @@ function renderSite(site) {
   $('#delSite').onclick = () => {
     const n = store.countIn(site.id);
     if (!confirm(`'${site.name}' 현장과 안의 측정 ${n}건이 함께 삭제됩니다.\n삭제할까요? (직전 상태는 「되돌리기」로 복구할 수 있습니다)`)) return;
+    all.forEach((x) => photoCleanup(x));
     store.removeSite(site.id);
     location.replace('#/');
   };
@@ -316,6 +360,8 @@ function renderEdit(rec) {
       <div class="share" id="share"></div></div>
     <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
+    <div class="sec photos" id="photos"></div>
+    <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
     <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
     <div class="btns"><button class="btn g" id="shot">🖼 이미지로 저장 (사진첩)</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
@@ -327,6 +373,7 @@ function renderEdit(rec) {
     store.update(id, { kind: b.dataset.kind }); // 장비번호는 대상(공조기/송풍기)별로 따로 기억된다
     renderEdit(cur());
   });
+  $('[data-k=equipNo]').addEventListener('change', () => buildPhotos());
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
     store.update(id, { [el.dataset.k]: el.value });
     if (el.dataset.k === 'equipNo') buildStatic();
@@ -357,6 +404,7 @@ function renderEdit(rec) {
     if (!confirm('이 기록을 삭제할까요?')) return;
     const sid = cur().siteId;
     setDraft(null);
+    photoCleanup(cur());
     store.remove(id);
     location.replace('#/s/' + sid);
   };
@@ -379,6 +427,72 @@ function renderEdit(rec) {
     } catch (e) { toast(e.message || '이미지를 만들지 못했습니다'); }
   };
   $('#exp').onclick = () => exportFile([cur()], siteName(cur().siteId));
+
+  let photoUrls = [];
+  let pending = null; // 촬영 중인 칸 {slot, label}
+  async function buildPhotos() {
+    const box = $('#photos');
+    if (!box) return;
+    const r = cur();
+    photoUrls.forEach((u) => URL.revokeObjectURL(u)); photoUrls = [];
+    let list = [], st = { count: 0, bytes: 0, saved: 0 };
+    try { list = await photoDb.byRecs(photoGroup(r).map((x) => x.id)); st = await photoDb.stats(); }
+    catch { box.innerHTML = '<h3>📷 명판 사진</h3><div class="share">이 브라우저에서는 사진 저장소를 쓸 수 없습니다.</div>'; return; }
+    const slots = PHOTO_SLOTS[r.kind];
+    const bySlot = (k) => list.filter((p) => p.slot === k).pop();
+    const extras = list.filter((p) => !slots.some(([k]) => k === p.slot));
+    const done = slots.filter(([k]) => bySlot(k)).length;
+    const thumb = (p) => { const u = URL.createObjectURL(p.thumb); photoUrls.push(u); return `<img class="pth" src="${u}" data-view="${p.id}" alt="">`; };
+    box.innerHTML = `<h3>📷 명판 사진 <small class="pcnt ${done === slots.length ? 'ok' : 'warn'}">필수 ${done}/${slots.length}</small></h3>
+      ${slots.map(([k, label]) => { const p = bySlot(k); return `<div class="prow ${p ? '' : 'empty'}">
+        ${p ? thumb(p) : '<div class="pth none">미촬영</div>'}
+        <div class="pinfo"><b>${esc(label)}</b><small>${p ? (p.saved ? '촬영됨 · 사진첩 저장함' : '촬영됨') : '아직 찍지 않았습니다'}</small></div>
+        <button type="button" class="btn ${p ? 'g' : ''} pbtn" data-shoot="${k}" data-label="${esc(label)}">${p ? '다시 찍기' : '📷 촬영'}</button></div>`; }).join('')}
+      <div class="grp2">추가 사진 <span>${extras.length}장</span></div>
+      ${extras.map((p, i) => `<div class="prow">${thumb(p)}<div class="pinfo"><b>${esc(p.label)}</b><small>${p.saved ? '사진첩 저장함' : '촬영됨'}</small></div>
+        <button type="button" class="btn g pbtn" data-view="${p.id}" data-n="${i + 1}">보기</button></div>`).join('')}
+      <button type="button" class="btn g" id="addPhoto">＋ 추가 사진 찍기</button>
+      <button type="button" class="btn g" id="savePhotos" ${list.length ? '' : 'disabled'}>이 장비 사진 모두 사진첩에 저장 (${list.length}장)</button>
+      <div class="share">앱 안 사진 전체 ${st.count}장 · 약 ${mb(st.bytes)}MB ${st.saved ? `<button type="button" class="lnk" id="clearSaved">사진첩에 저장한 ${st.saved}장 정리</button>` : ''}</div>`;
+    const idx = new Map(list.map((p) => [p.id, p]));
+    box.querySelectorAll('[data-view]').forEach((el) => el.addEventListener('click', () => {
+      const p = idx.get(el.dataset.view);
+      if (p) viewPhoto(cur(), p, extras.indexOf(p) + 1, buildPhotos);
+    }));
+    box.querySelectorAll('[data-shoot]').forEach((b) => b.onclick = () => {
+      if (bySlot(b.dataset.shoot) && !confirm(`'${b.dataset.label}' 사진을 다시 찍으면 기존 사진이 바뀝니다. 계속할까요?`)) return;
+      pending = { slot: b.dataset.shoot, label: b.dataset.label }; $('#photoIn').click();
+    });
+    $('#addPhoto').onclick = () => {
+      const name = (prompt('추가 사진 이름 (예: 필터 사양, 인버터 명판)') || '').trim();
+      if (!name) return;
+      pending = { slot: 'extra', label: name.slice(0, 30) }; $('#photoIn').click();
+    };
+    $('#savePhotos').onclick = async () => {
+      let n = 0;
+      for (const p of list) { const ex = p.slot === 'extra' || !slots.some(([k]) => k === p.slot); setTimeout(() => downloadBlob(p.blob, photoName(r, p, ex ? ++n : 0)), 0); await new Promise((x) => setTimeout(x, 450)); }
+      await photoDb.markSaved(list.map((p) => p.id));
+      toast(`사진 ${list.length}장을 저장했습니다 (사진첩의 「다운로드」 앨범)`); buildPhotos();
+    };
+    $('#clearSaved')?.addEventListener('click', async () => {
+      if (!confirm(`사진첩에 저장한 사진 ${st.saved}장을 앱에서 지울까요?\n사진첩(다운로드 폴더)의 사본은 그대로 남습니다.`)) return;
+      toast(`${await photoDb.clearSaved()}장을 정리했습니다`); buildPhotos();
+    });
+  }
+  $('#photoIn').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f || !pending) return;
+    const slot = pending; pending = null;
+    try {
+      const img = await processImage(f);
+      const r = cur();
+      const old = slot.slot === 'extra' ? [] : (await photoDb.byRecs(photoGroup(r).map((x) => x.id))).filter((p) => p.slot === slot.slot);
+      await photoDb.add({ recId: id, slot: slot.slot, label: slot.label, ...img });
+      for (const o of old) await photoDb.remove(o.id);
+      toast('사진을 저장했습니다');
+    } catch (err) { toast(err.message || '사진을 저장하지 못했습니다'); }
+    buildPhotos();
+  });
 
   function buildPos() {
     const r = cur();
@@ -533,7 +647,7 @@ function renderEdit(rec) {
       : '장비번호를 적으면 같은 장비의 다른 시트와 이 값들이 공유됩니다';
   }
 
-  buildPos(); buildSize(); buildResult(); buildStatic(); updateSv();
+  buildPos(); buildSize(); buildResult(); buildStatic(); updateSv(); buildPhotos();
 }
 
 // ---------- 라우팅 ----------

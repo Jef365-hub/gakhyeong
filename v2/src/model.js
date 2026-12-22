@@ -37,3 +37,14 @@ export function ductsOf(rec) {
 export function posLabel(kind, pos) {
   return (POSITIONS[kind] || []).find(([k]) => k === pos)?.[1] ?? '';
 }
+
+// 명판 사진 칸(장비 종류별 필수 칸). 그 밖의 사진은 「추가 사진」으로 이름을 붙여 관리한다.
+export const PHOTO_SLOTS = {
+  ahu: [['main', '공조기 사양'], ['sf', 'SF모터 사양'], ['rf', 'RF모터 사양']],
+  fan: [['main', '송풍기 사양'], ['motor', '모터 사양']],
+};
+// 사진첩에 저장할 파일 이름: 현장_장비번호_칸이름(.jpg). 파일 이름에 못 쓰는 글자는 _ 로 바꾼다.
+export function photoFileName(site, equipNo, label, n = 0) {
+  const safe = (x) => String(x ?? '').trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+  return [safe(site) || '현장', safe(equipNo) || '장비번호없음', safe(label) || '사진'].join('_') + (n ? `_${n}` : '') + '.jpg';
+}
