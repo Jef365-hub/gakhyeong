@@ -65,3 +65,15 @@ table.g input:focus{outline:2px solid #b45309;outline-offset:-2px;background:#ff
 .overlay .sheet{background:#fff;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px;display:flex;flex-direction:column;gap:8px;max-height:80vh;overflow:auto}
 .btns .btn{padding:12px 6px}
 [hidden]{display:none!important}
+
+/* 정압표: 한 줄 */
+.sgrid{display:grid;gap:3px}
+.si{padding:4px 2px;display:flex;flex-direction:column;align-items:stretch;min-width:0;text-align:center}
+.si label{font-size:9px;line-height:1.15;min-height:22px;display:flex;align-items:center;justify-content:center;word-break:keep-all}
+.si input{width:100%;min-width:0;border:0;border-bottom:1px solid #bbb;font-size:12.5px;text-align:center;padding:6px 0;letter-spacing:-.3px;font-family:inherit;background:transparent}
+.si input:focus{outline:none;border-bottom:2px solid #b45309}
+.pm{width:100%;height:30px;margin-top:3px;border:1px solid #bbb;background:#f3f4f6;border-radius:6px;font-size:16px;font-weight:700;color:#166534;font-family:inherit;padding:0}
+.pm.minus{background:#fee2e2;color:#b91c1c;border-color:#e57373}
+.gtool{margin-top:10px}
+.gtool button{width:100%;padding:9px;border:1px solid #b45309;background:#fff7ed;color:#b45309;border-radius:8px;font-size:13px;font-family:inherit}
+table.g input.neg{color:#c00;font-weight:700}

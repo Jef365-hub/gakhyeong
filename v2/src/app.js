@@ -1,4 +1,4 @@
-import { markings, calculate, parseNum, parseSigned, visibleValues, nextCell } from './calc.js';
+import { markings, calculate, parseSigned, visibleValues, nextCell } from './calc.js';
 import { KINDS, POSITIONS, STATIC_ITEMS, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
@@ -229,13 +229,23 @@ function renderEdit(rec) {
     let t = '<table class="g"><tr><th></th>' + mw.positions.map((p, i) => `<th>${i + 1}<br>${p}</th>`).join('') + '</tr>';
     visibleValues(r).forEach((row, ri) => {
       t += `<tr><td class="h">${'ABCDEFGH'[ri]}<br>${mh.positions[ri]}</td>` +
-        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${num(v)}"></td>`).join('') + '</tr>';
+        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="${v < 0 ? 'neg' : ''}" value="${num(v)}"></td>`).join('') + '</tr>';
     });
-    $('#grid').innerHTML = t + '</table>';
+    $('#grid').innerHTML = '<div class="gtool"><button type="button" id="gneg">± 선택한 칸 부호 바꾸기 (와류 시 −)</button></div>' + t + '</table>';
+    let last = null;
+    $('#gneg').addEventListener('mousedown', (e) => e.preventDefault());
+    $('#gneg').onclick = () => {
+      if (!last) return toast('먼저 풍속 칸을 누르세요');
+      const x = last.value.trim();
+      last.value = x.startsWith('-') ? x.slice(1) : '-' + x;
+      last.dispatchEvent(new Event('input', { bubbles: true }));
+      last.focus();
+    };
     $('#grid').querySelectorAll('input').forEach((el) => {
       el.addEventListener('input', () => {
         const v = cur().values.map((row) => row.slice());
-        v[+el.dataset.r][+el.dataset.c] = parseNum(el.value);
+        v[+el.dataset.r][+el.dataset.c] = parseSigned(el.value);
+        el.classList.toggle('neg', v[+el.dataset.r][+el.dataset.c] < 0);
         store.update(id, { values: v });
         buildResult();
       });
@@ -248,7 +258,7 @@ function renderEdit(rec) {
         if (nx) $('#grid').querySelector(`input[data-r="${nx[0]}"][data-c="${nx[1]}"]`)?.focus();
         else el.blur();
       });
-      el.addEventListener('focus', () => el.select());
+      el.addEventListener('focus', () => { last = el; el.select(); });
     });
   }
 
@@ -267,15 +277,19 @@ function renderEdit(rec) {
     const r = cur();
     const vals = store.getStatic(id);
     $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)';
-    $('#st').innerHTML = STATIC_ITEMS[r.kind].map(([k, label, sign]) =>
-      `<div class="si"><label>${esc(label)}${sign ? ` <small>(${sign})</small>` : ''}</label><div class="sr">
-        <input data-s="${k}" inputmode="decimal" autocomplete="off" value="${num(vals[k])}">
-        <button type="button" class="pm" data-pm="${k}">±</button><span>Pa</span></div></div>`).join('');
+    const items = STATIC_ITEMS[r.kind];
+    $('#st').style.gridTemplateColumns = `repeat(${items.length},1fr)`;
+    $('#st').innerHTML = items.map(([k, label, sign]) =>
+      `<div class="si"><label>${esc(label)}</label><input data-s="${k}" inputmode="decimal" autocomplete="off" value="${num(vals[k])}">
+        <button type="button" class="pm" data-pm="${k}"></button></div>`).join('');
+    const sync = (el) => { const b = $(`#st [data-pm="${el.dataset.s}"]`); b.textContent = el.value.trim().startsWith('-') ? '−' : '+'; b.classList.toggle('minus', b.textContent === '−'); };
+    $('#st').querySelectorAll('[data-s]').forEach(sync);
     $('#share').textContent = String(r.equipNo ?? '').trim()
       ? `같은 현장의 '${String(r.equipNo).trim()}' ${KINDS[r.kind]} 시트와 정압값이 공유됩니다`
       : '장비번호를 적으면 같은 장비의 다른 시트와 정압값이 공유됩니다';
     $('#st').querySelectorAll('[data-s]').forEach((el) => el.addEventListener('input', () => {
       store.setStatic(id, el.dataset.s, parseSigned(el.value));
+      sync(el);
     }));
     $('#st').querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => {
       const el = $(`#st [data-s="${b.dataset.pm}"]`);
