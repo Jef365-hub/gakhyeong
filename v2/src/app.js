@@ -238,7 +238,7 @@ function renderEdit(rec) {
       <div class="seg" id="kind">${Object.entries(KINDS).map(([k, l]) =>
         `<button type="button" class="opt ${rec.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px">
-        <div class="f"><label>장비번호</label><input data-k="equipNo" value="${esc(rec.equipNo)}"></div>
+        <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
         <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
       <div class="f" style="margin-bottom:8px"><label>측정위치</label><div class="seg" id="pos"></div></div>
       <div class="row"><div class="f"><label>세부위치</label><input data-k="location" value="${esc(rec.location)}"></div>
@@ -255,12 +255,13 @@ function renderEdit(rec) {
       <div>실측풍량<b id="q">-</b></div>
       <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
     </div>
-    <div class="adj"><label>풍량 조절 방식</label><div class="seg" id="adj">${[['inv', '인버터'], ['damper', '댐퍼'], ['pulley', '풀리']].map(([k, l]) =>
-      `<button type="button" class="opt ${rec.adjust === k ? 'on' : ''}" data-adj="${k}">${l}</button>`).join('')}</div></div>
     <div class="hz" id="hz" hidden></div>
     <div class="pts" id="pts"></div>
     <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="sums" id="sums"></div>
-      <h3>덕트정압 · 전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div><div class="share" id="share"></div></div>
+      <h3>덕트정압 · 전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div>
+    <div class="adj in-sec"><label>풍량 조절 방식</label><div class="seg" id="adj">${[['inv', '인버터'], ['damper', '댐퍼'], ['pulley', '풀리']].map(([k, l]) =>
+      `<button type="button" class="opt ${rec.adjust === k ? 'on' : ''}" data-adj="${k}">${l}</button>`).join('')}</div></div>
+      <div class="share" id="share"></div></div>
     <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
@@ -270,7 +271,7 @@ function renderEdit(rec) {
 
   app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
     if (cur().kind === b.dataset.kind) return;
-    store.update(id, { kind: b.dataset.kind });
+    store.update(id, { kind: b.dataset.kind, equipNo: '' }); // 장비번호는 공조기·송풍기가 서로 달라 비운다
     renderEdit(cur());
   });
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
