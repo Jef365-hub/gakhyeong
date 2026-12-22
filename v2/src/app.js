@@ -1,4 +1,4 @@
-import { markings, calculate, parseSigned, parseNum, freqEstimate, prevCell, visibleValues, nextCell } from './calc.js';
+import { markings, calculate, parseSigned, parseNum, estimates, prevCell, visibleValues, nextCell } from './calc.js';
 import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
@@ -296,9 +296,18 @@ function renderEdit(rec) {
     $('#pct').className = 'pct ' + state(c);
     $('#pv').textContent = c.pct === null ? '-' : f1(c.pct) + ' %';
     $('#pt').textContent = c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위';
-    const hz = freqEstimate(c.flowCmh, cur().designCmh);
-    $('#hz').hidden = hz === null;
-    if (hz !== null) $('#hz').innerHTML = `풍량 과다 → 60Hz에서 <b>약 ${hz} Hz</b>로 낮추면 설계풍량 근처<small>팬 상사법칙(풍량∝주파수) 예상치입니다. 낮춘 뒤 다시 측정해 확인하세요.${hz < 30 ? ' 30Hz 미만은 모터 냉각·효율을 점검하세요.' : ''}</small>`;
+    const es = estimates(c.flowCmh, cur().designCmh, store.getStatic(id));
+    $('#hz').hidden = es === null;
+    if (es !== null) {
+      const sg = (x) => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('ko-KR');
+      const line = (name, now, est, unit, note = '') => (est === null ? '' :
+        `<div class="hl"><span>${name}</span><span>${sg(now)} → <b>약 ${sg(est)}</b> ${unit}${note}</span></div>`);
+      const v = store.getStatic(id);
+      $('#hz').innerHTML = `<div class="hh">풍량 과다 → 60Hz에서 <b>약 ${es.hz} Hz</b>로 낮추면 설계풍량 근처</div>` +
+        line('회전수', v.rpmM, es.rpm, 'rpm') + line('전압', v.voltM, es.volt, 'V', ' <small>(인버터 출력 측정값일 때만)</small>') +
+        line('전류', v.ampM, es.amp, 'A', ' <small>(참고용)</small>') + line('덕트정압', v.duct, es.duct, 'Pa') +
+        `<small>팬 상사법칙 예상치입니다(60Hz 풀부하 측정 기준, 덕트 저항 일정 가정). 낮춘 뒤 다시 측정해 확인하세요.${es.hz < 30 ? ' 30Hz 미만은 모터 냉각·효율을 점검하세요.' : ''}</small>`;
+    }
     $('#pts').textContent = `측정점수 ${c.filled} / ${c.total} 점`;
   }
 
@@ -310,7 +319,7 @@ function renderEdit(rec) {
   const save = (k, el, b) => {
     const n = parseSigned(el.value.replace(/[-−]/g, ''));
     store.setStatic(id, k, n === null ? null : b.dataset.neg === '1' ? -n : n);
-    buildSums();
+    buildSums(); buildResult();
   };
   function wireSigned(root) {
     root.querySelectorAll('[data-pm]').forEach((b) => {
@@ -347,7 +356,7 @@ function renderEdit(rec) {
     $('#mt').innerHTML = `<div class="mr"><span>덕트정압 <small>Pa</small></span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
       pair('전류', 'A', 'ampD', 'ampM') + pair('전압', 'V', 'voltD', 'voltM') + pair('회전수', 'rpm', 'rpmD', 'rpmM');
     wireSigned($('#ductc'));
-    $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => store.setStatic(id, el.dataset.m, parseNum(el.value))));
+    $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => { store.setStatic(id, el.dataset.m, parseNum(el.value)); buildResult(); }));
     buildSums();
     $('#share').textContent = String(r.equipNo ?? '').trim()
       ? `같은 현장의 '${String(r.equipNo).trim()}' ${KINDS[r.kind]} 시트와 이 값들이 공유됩니다`

@@ -89,3 +89,14 @@ export function freqEstimate(flowCmh, designCmh, full = 60) {
   const hz = Math.round((full * designCmh / flowCmh) * 10) / 10;
   return Number.isFinite(hz) ? hz : null;
 }
+
+// 풍량 과다일 때 설계풍량으로 맞추기 위한 예상값 (상사법칙, 비율 q = 설계/실측 < 1)
+//  주파수·회전수·전압(인버터 출력, V/f 일정)은 q, 전류는 q², 덕트정압(저항 일정)은 q² 에 비례.
+// 풍량이 설계 이하이면 null. 입력이 없는 항목은 null.
+export function estimates(flowCmh, designCmh, vals = {}, full = 60) {
+  const hz = freqEstimate(flowCmh, designCmh, full);
+  if (hz === null) return null;
+  const q = designCmh / flowCmh;
+  const pick = (v, f, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * f * d) / d : null);
+  return { hz, rpm: pick(vals.rpmM, q, 1), volt: pick(vals.voltM, q, 1), amp: pick(vals.ampM, q * q, 10), duct: pick(vals.duct, q * q, 10) };
+}
