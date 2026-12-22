@@ -2,6 +2,7 @@ import { markings, calculate, parseSigned, parseNum, estimates, prevCell, visibl
 import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
+import { renderSheetPng } from './capture.js';
 
 const store = createStore(localStorage);
 const app = document.getElementById('app');
@@ -44,6 +45,65 @@ async function exportFile(records, tag = '') {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast('다운로드 폴더에 저장했습니다. 카톡에서 파일로 보내세요');
+}
+
+// 시트 전체를 이미지(PNG) 한 장으로 만들어 공유/저장
+function captureData(r) {
+  const c = calculate(r), mw = markings(r.w), mh = markings(r.h), v = store.getStatic(r.id), vals = visibleValues(r);
+  const dif = (a, b) => (v[a] === null || v[b] === null ? null : v[a] - v[b]);
+  const ab = (x) => (x === null ? null : Math.abs(x));
+  const now = new Date(), p2 = (n) => String(n).padStart(2, '0');
+  const mk = (t, m, len) => (m.count ? `${t} (${len} · ${m.count}칸) 첫 ${m.first} · 간격 ${m.step}` : `${t}: 길이 미입력`);
+  return {
+    title: '각형 풍량 측정', site: siteName(r.siteId), author: store.getAuthor(),
+    printedAt: `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
+    kindLabel: KINDS[r.kind], equipNo: r.equipNo, posLabel: posLabel(r.kind, r.pos), location: r.location, zone: r.zone, date: r.date, w: r.w, h: r.h,
+    mk: { duct: mk('덕트 표기', mw, r.w), pitot: mk('피토관 표기', mh, r.h) },
+    cols: mw.positions.map((pos, i) => ({ n: i + 1, pos })),
+    rows: mw.count && mh.count ? vals.map((row, ri) => ({ label: 'ABCDEFGH'[ri], pos: mh.positions[ri], cells: row })) : [],
+    result: { designVel: c.designVel, avgVel: c.avgVel, designCmh: r.designCmh, flowCmh: c.flowCmh, pct: c.pct, state: state(c), filled: c.filled, total: c.total,
+      text: c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위' },
+    statics: {
+      title: r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)',
+      items: STATIC_ITEMS[r.kind].map(([k, label]) => ({ label, value: v[k] })),
+      sums: r.kind === 'ahu'
+        ? [{ label: 'RF 합산', value: dif('rfOut', 'rfIn') }, { label: '필터 차압', value: ab(dif('filtBefore', 'filtAfter')) }, { label: 'SF 합산', value: dif('sfOut', 'sfIn') }]
+        : [{ label: '흡입·토출 합산', value: dif('fanOut', 'fanIn') }],
+    },
+    duct: v.duct,
+    motor: [['전류 (A)', 'ampD', 'ampM'], ['전압 (V)', 'voltD', 'voltM'], ['회전수 (rpm)', 'rpmD', 'rpmM']].map(([label, d, m]) => ({ label, design: v[d], measure: v[m] })),
+    note: r.note,
+    adjLabel: { inv: '인버터', damper: '댐퍼', pulley: '풀리' }[r.adjust] || '인버터',
+  };
+}
+// 공유 창 없이 바로 다운로드로 저장한다(갤러리의 「다운로드」 앨범에 들어간다)
+function saveImages(items) { // items: [{blob, name}]
+  items.forEach((x, i) => setTimeout(() => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(x.blob);
+    a.download = x.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, i * 500));
+  toast(`이미지 ${items.length}장을 저장했습니다 (사진첩의 「다운로드」 앨범)`);
+}
+// 저장할 구역 고르기: 1장(위쪽) / 2장(아래쪽) / 둘 다
+function pickCapture() {
+  return new Promise((resolve) => {
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = `<div class="sheet"><b>이미지로 저장할 구역</b>
+      <button class="btn" data-p="both">둘 다 (2장)</button>
+      <button class="btn g" data-p="1">1장만 · 공조기 구역 ~ 설계 대비 %<br><small>대상·장비번호, 풍속 표, 풍량 결과</small></button>
+      <button class="btn g" data-p="2">2장만 · 정압 측정결과 ~ 비고<br><small>정압, 덕트정압·전류·전압·회전수, 비고</small></button>
+      <button class="btn d" data-p="">취소</button></div>`;
+    ov.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b && e.target !== ov) return;
+      ov.remove(); resolve(b ? b.dataset.p || null : null);
+    });
+    document.body.appendChild(ov);
+  });
 }
 
 // 현장 고르기 (이동용)
@@ -257,6 +317,7 @@ function renderEdit(rec) {
     <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
+    <div class="btns"><button class="btn g" id="shot">🖼 이미지로 저장 (사진첩)</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
     <div class="sv" id="sv"></div>`;
@@ -304,6 +365,19 @@ function renderEdit(rec) {
     app.querySelectorAll('[data-adj]').forEach((x) => x.classList.toggle('on', x === b));
     buildResult();
   });
+  $('#shot').onclick = async () => {
+    const pick = await pickCapture();
+    if (!pick) return;
+    try {
+      const r = cur();
+      const base = `각형_${safe([r.equipNo, posLabel(r.kind, r.pos)].filter(Boolean).join('_') || '시트')}_${r.date}`;
+      const d = captureData(r);
+      const parts = pick === 'both' ? [1, 2] : [Number(pick)];
+      const items = [];
+      for (const n of parts) items.push({ blob: await renderSheetPng(d, n), name: `${base}_${n}.png` });
+      saveImages(items);
+    } catch (e) { toast(e.message || '이미지를 만들지 못했습니다'); }
+  };
   $('#exp').onclick = () => exportFile([cur()], siteName(cur().siteId));
 
   function buildPos() {
