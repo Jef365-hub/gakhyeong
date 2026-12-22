@@ -77,3 +77,4 @@ table.g input:focus{outline:2px solid #b45309;outline-offset:-2px;background:#ff
 .gtool{margin-top:10px}
 .gtool button{width:100%;padding:9px;border:1px solid #b45309;background:#fff7ed;color:#b45309;border-radius:8px;font-size:13px;font-family:inherit}
 table.g input.neg{color:#c00;font-weight:700}
+.cdel{filter:grayscale(.3);min-width:36px;border:0;background:transparent;font-size:18px;padding:6px 8px;margin-left:4px;opacity:.7}

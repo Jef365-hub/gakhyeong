@@ -118,6 +118,16 @@ function renderSite(site) {
     <div class="btns"><button class="btn g" id="expSite">이 현장 엑셀 내보내기</button></div>
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
+  app.querySelectorAll('[data-del]').forEach((b) => b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const r = store.get(b.dataset.del);
+    if (!r) return;
+    const name = `${r.equipNo || '장비번호 없음'} ${posLabel(r.kind, r.pos) || ''} (${r.date})`.replace(/\s+/g, ' ');
+    if (!confirm(`'${name}' 측정 기록을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+    store.remove(r.id);
+    renderSite(site);
+    toast('삭제했습니다');
+  });
   $('#newRec').onclick = () => { location.hash = '#/r/' + store.create(site.id, filter === 'fan' ? 'fan' : 'ahu').id; };
   $('#expSite').onclick = () => exportFile(all, site.name);
   $('#renSite').onclick = () => {
@@ -138,7 +148,8 @@ function cardHtml(r) {
   const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
   return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${esc(posLabel(r.kind, r.pos)) || '위치 미선택'}</b>
     <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || '세부위치 없음'} · ${size}</small></div>
-    <div class="chip ${state(c)}">${c.pct === null ? '-' : f1(c.pct) + '%'}</div></a>`;
+    <div class="chip ${state(c)}">${c.pct === null ? '-' : f1(c.pct) + '%'}</div>
+    <button type="button" class="cdel" data-del="${esc(r.id)}" aria-label="삭제">🗑</button></a>`;
 }
 
 // ---------- 시트 ----------
