@@ -3,6 +3,7 @@ import { itemsOf, POSITIONS } from './model.js';
 
 const KEY = 'gak-sheet-v2';
 const V1_KEY = 'gak-sheet-v1';
+const BACKUP_KEY = 'gak-sheet-v2-backup';
 const LEGACY = { id: 'legacy', name: '미분류' };
 const MAX_NAME = 40;
 
@@ -15,7 +16,7 @@ export function createStore(storage) {
   let state = { sites: [], records: [], statics: {}, author: '' };
 
   const blank = (siteId, kind = 'ahu') => ({
-    id: newId(), siteId, kind, pos: POSITIONS[kind][0][0], ducts: {}, date: isoDate(), equipNo: '', location: '', zone: '',
+    id: newId(), siteId, kind, pos: POSITIONS[kind][0][0], ducts: {}, date: isoDate(), equipNo: '', location: '', zone: '', adjust: 'inv',
     w: null, h: null, designCmh: null, note: '', values: [], own: {}, updatedAt: Date.now(),
   });
   const normRec = (r, siteId) => ({
@@ -24,6 +25,7 @@ export function createStore(storage) {
     values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [],
     own: isObj(r.own) ? r.own : {},
     ducts: isObj(r.ducts) ? r.ducts : {},
+    adjust: ['inv', 'damper', 'pulley'].includes(r.adjust) ? r.adjust : 'inv',
     updatedAt: Number(r.updatedAt) || Date.now(),
   });
   const ensureLegacy = () => {
@@ -37,24 +39,51 @@ export function createStore(storage) {
   const equip = (r) => String(r.equipNo ?? '').trim() !== '';
 
   // ---- 불러오기 ----
+  const load = (p) => {
+    if (!isObj(p)) return;
+    const sites = (Array.isArray(p.sites) ? p.sites : [])
+      .filter((s) => isObj(s) && typeof s.id === 'string' && typeof s.name === 'string')
+      .map((s) => ({ id: s.id, name: s.name, createdAt: Number(s.createdAt) || Date.now() }));
+    state = { sites, records: [], statics: isObj(p.statics) ? p.statics : {}, author: String(p.author ?? '') };
+    const recs = (Array.isArray(p.records) ? p.records : []).filter((r) => isObj(r) && typeof r.id === 'string');
+    for (const r of recs) {
+      if (!sites.some((s) => s.id === r.siteId)) { ensureLegacy(); }
+      const sid = sites.some((s) => s.id === r.siteId) ? r.siteId : LEGACY.id;
+      state.records.push(normRec(r, sid));
+    }
+  };
   let hasV2 = false;
   try {
     const raw = storage.getItem(KEY);
     hasV2 = raw !== null;
-    const p = JSON.parse(raw);
-    if (isObj(p)) {
-      const sites = (Array.isArray(p.sites) ? p.sites : [])
-        .filter((s) => isObj(s) && typeof s.id === 'string' && typeof s.name === 'string')
-        .map((s) => ({ id: s.id, name: s.name, createdAt: Number(s.createdAt) || Date.now() }));
-      state = { sites, records: [], statics: isObj(p.statics) ? p.statics : {}, author: String(p.author ?? '') };
-      const recs = (Array.isArray(p.records) ? p.records : []).filter((r) => isObj(r) && typeof r.id === 'string');
-      for (const r of recs) {
-        if (!sites.some((s) => s.id === r.siteId)) { ensureLegacy(); }
-        const sid = sites.some((s) => s.id === r.siteId) ? r.siteId : LEGACY.id;
-        state.records.push(normRec(r, sid));
+    load(JSON.parse(raw));
+  } catch { /* 깨진 데이터는 빈 상태로 시작 */ }
+
+  // ---- 저장 지점(백업) : 수동 저장 + 삭제 직전 자동 저장 ----
+  const MAX_BACKUPS = 20;
+  const readBackups = () => {
+    try { const b = JSON.parse(storage.getItem(BACKUP_KEY)); return Array.isArray(b) ? b.filter((x) => isObj(x) && typeof x.data === 'string') : []; } catch { return []; }
+  };
+  const writeBackups = (list) => {
+    let l = list;
+    for (;;) {
+      try { storage.setItem(BACKUP_KEY, JSON.stringify(l)); return; } catch {
+        if (l.length <= 1) return; // 저장 공간이 모자라면 오래된 것부터 버린다(본 데이터 저장은 막지 않는다)
+        l = l.slice(1);
       }
     }
-  } catch { /* 깨진 데이터는 빈 상태로 시작 */ }
+  };
+  const snap = (label, auto) => {
+    if (!state.sites.length && !state.records.length) return null;
+    const entry = { id: newId(), t: Date.now(), label, auto, sites: state.sites.length, records: state.records.length, data: JSON.stringify(state) };
+    let list = [...readBackups(), entry];
+    while (list.length > MAX_BACKUPS) {
+      const i = list.findIndex((x) => x.auto);
+      list.splice(i >= 0 ? i : 0, 1);
+    }
+    writeBackups(list);
+    return entry;
+  };
 
   const checkName = (name, exceptId) => {
     const n = String(name ?? '').trim();
@@ -77,6 +106,7 @@ export function createStore(storage) {
       s.name = checkName(name, id); save(); return s;
     },
     removeSite(id) {
+      snap('현장 삭제 직전 자동 저장', true);
       state.sites = state.sites.filter((s) => s.id !== id);
       state.records = state.records.filter((r) => r.siteId !== id);
       for (const k of Object.keys(state.statics)) if (k.startsWith(id + '|')) delete state.statics[k];
@@ -127,7 +157,7 @@ export function createStore(storage) {
       r.values = resizeValues([], rows, cols);
       state.records.push(r); save(); return r;
     },
-    remove(id) { state.records = state.records.filter((r) => r.id !== id); save(); },
+    remove(id) { snap('기록 삭제 직전 자동 저장', true); state.records = state.records.filter((r) => r.id !== id); save(); },
     moveRecord(id, siteId) {
       const r = find(id);
       if (!r) throw new Error('기록 없음: ' + id);
@@ -182,6 +212,17 @@ export function createStore(storage) {
       for (const r of add) state.records.push(normRec({ ...r, kind: 'ahu', pos: '', own: {} }, LEGACY.id));
       if (!state.author && p.author) state.author = String(p.author);
       save(); return add.length;
+    },
+
+    // ---- 저장 지점 ----
+    backups: () => readBackups().map(({ data, ...m }) => m).reverse(),
+    saveBackup(label = '직접 저장') { return snap(label, false) !== null; },
+    restoreBackup(id) {
+      const b = readBackups().find((x) => x.id === id);
+      if (!b) throw new Error('저장 지점을 찾을 수 없습니다');
+      snap('되돌리기 직전 자동 저장', true); // 되돌리기도 다시 되돌릴 수 있게
+      load(JSON.parse(b.data));
+      save();
     },
 
     getAuthor: () => state.author,

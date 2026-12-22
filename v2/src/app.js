@@ -64,6 +64,35 @@ function pickSite(excludeId) {
   });
 }
 
+// 저장 지점: 직접 저장 + 삭제 직전 자동 저장
+const tstr = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+function openRestore() {
+  const list = store.backups();
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="sheet"><b>되돌릴 시점을 고르세요</b><small>되돌리기 직전 상태도 자동으로 보관되어, 잘못 눌러도 다시 돌아올 수 있습니다.</small>
+    ${list.length ? list.map((b) => `<button class="btn g" data-id="${esc(b.id)}">${tstr(b.t)} · ${b.auto ? '자동' : '직접'}<br><small>${esc(b.label)} (현장 ${b.sites}곳·측정 ${b.records}건)</small></button>`).join('') : '<div class="empty">저장된 지점이 없습니다.</div>'}
+    <button class="btn d" data-id="">닫기</button></div>`;
+  ov.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b && e.target !== ov) return;
+    ov.remove();
+    if (!b || !b.dataset.id) return;
+    const m = list.find((x) => x.id === b.dataset.id);
+    if (!confirm(`${tstr(m.t)} 시점(현장 ${m.sites}곳·측정 ${m.records}건)으로 되돌릴까요?\n지금 상태는 자동으로 보관됩니다.`)) return;
+    attempt(() => store.restoreBackup(b.dataset.id));
+    toast('되돌렸습니다');
+    location.hash = '#/';
+    route();
+  });
+  document.body.appendChild(ov);
+}
+const backupRow = `<div class="btns"><button class="btn g" id="bkSave">💾 지금 저장</button><button class="btn g" id="bkRestore">↩ 되돌리기</button></div>`;
+function wireBackup() {
+  $('#bkSave').onclick = () => toast(store.saveBackup() ? '지금 상태를 저장했습니다' : '저장할 데이터가 없습니다');
+  $('#bkRestore').onclick = openRestore;
+}
+
 // ---------- 홈 (현장 목록) ----------
 function renderHome() {
   const sites = store.sites();
@@ -78,9 +107,11 @@ function renderHome() {
     <div class="sec" id="addRow" hidden><div class="row"><div class="f"><label>현장명 (40자까지)</label>
       <input id="siteInput" maxlength="40" autocomplete="off"></div>
       <button class="btn" id="addSiteOk" style="flex:0 0 80px;align-self:flex-end">추가</button></div></div>
+    ${backupRow}
     <div class="btns"><button class="btn g" id="expAll">엑셀 내보내기(전체)</button>
       <button class="btn g" id="impV1">기존(v1) 기록 가져오기</button></div>`;
   $('#author').addEventListener('input', (e) => store.setAuthor(e.target.value));
+  wireBackup();
   const add = () => {
     const s = attempt(() => store.addSite($('#siteInput').value));
     if (s) location.hash = '#/s/' + s.id;
@@ -116,6 +147,7 @@ function renderSite(site) {
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
     <div class="btns"><button class="btn g" id="expSite">이 현장 엑셀 내보내기</button></div>
+    ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
   app.querySelectorAll('[data-del]').forEach((b) => b.onclick = (e) => {
@@ -123,12 +155,13 @@ function renderSite(site) {
     const r = store.get(b.dataset.del);
     if (!r) return;
     const name = `${r.equipNo || '장비번호 없음'} ${posLabel(r.kind, r.pos) || ''} (${r.date})`.replace(/\s+/g, ' ');
-    if (!confirm(`'${name}' 측정 기록을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+    if (!confirm(`'${name}' 측정 기록을 삭제할까요?\n삭제 직전 상태가 자동 저장되어 홈의 「되돌리기」로 복구할 수 있습니다.`)) return;
     store.remove(r.id);
     renderSite(site);
     toast('삭제했습니다');
   });
   $('#newRec').onclick = () => { location.hash = '#/r/' + store.create(site.id, filter === 'fan' ? 'fan' : 'ahu').id; };
+  wireBackup();
   $('#expSite').onclick = () => exportFile(all, site.name);
   $('#renSite').onclick = () => {
     const n = prompt('새 현장명', site.name);
@@ -137,7 +170,7 @@ function renderSite(site) {
   };
   $('#delSite').onclick = () => {
     const n = store.countIn(site.id);
-    if (!confirm(`'${site.name}' 현장과 안의 측정 ${n}건이 함께 삭제됩니다.\n삭제할까요?`)) return;
+    if (!confirm(`'${site.name}' 현장과 안의 측정 ${n}건이 함께 삭제됩니다.\n삭제할까요? (직전 상태는 「되돌리기」로 복구할 수 있습니다)`)) return;
     store.removeSite(site.id);
     location.replace('#/');
   };
@@ -183,6 +216,8 @@ function renderEdit(rec) {
       <div>실측풍량<b id="q">-</b></div>
       <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
     </div>
+    <div class="adj"><label>풍량 조절 방식</label><div class="seg" id="adj">${[['inv', '인버터'], ['damper', '댐퍼'], ['pulley', '풀리']].map(([k, l]) =>
+      `<button type="button" class="opt ${rec.adjust === k ? 'on' : ''}" data-adj="${k}">${l}</button>`).join('')}</div></div>
     <div class="hz" id="hz" hidden></div>
     <div class="pts" id="pts"></div>
     <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="sums" id="sums"></div>
@@ -221,6 +256,11 @@ function renderEdit(rec) {
     store.remove(id);
     location.replace('#/s/' + sid);
   };
+  app.querySelectorAll('[data-adj]').forEach((b) => b.onclick = () => {
+    store.update(id, { adjust: b.dataset.adj });
+    app.querySelectorAll('[data-adj]').forEach((x) => x.classList.toggle('on', x === b));
+    buildResult();
+  });
   $('#exp').onclick = () => exportFile([cur()], siteName(cur().siteId));
 
   function buildPos() {
@@ -303,10 +343,23 @@ function renderEdit(rec) {
       const line = (name, now, est, unit, note = '') => (est === null ? '' :
         `<div class="hl"><span>${name}</span><span>${sg(now)} → <b>약 ${sg(est)}</b> ${unit}${note}</span></div>`);
       const v = store.getStatic(id);
-      $('#hz').innerHTML = `<div class="hh">풍량 과다 → 60Hz에서 <b>약 ${es.hz} Hz</b>로 낮추면 설계풍량 근처</div>` +
-        line('회전수', v.rpmM, es.rpm, 'rpm') + line('전압', v.voltM, es.volt, 'V', ' <small>(인버터 출력 측정값일 때만)</small>') +
-        line('전류', v.ampM, es.amp, 'A', ' <small>(참고용)</small>') + line('덕트정압', v.duct, es.duct, 'Pa') +
-        `<small>팬 상사법칙 예상치입니다(60Hz 풀부하 측정 기준, 덕트 저항 일정 가정). 낮춘 뒤 다시 측정해 확인하세요.${es.hz < 30 ? ' 30Hz 미만은 모터 냉각·효율을 점검하세요.' : ''}</small>`;
+      const adj = cur().adjust;
+      const warn = `${es.hz < 30 ? ' 30Hz 미만은 모터 냉각·효율을 점검하세요.' : ''}`;
+      if (adj === 'damper') {
+        $('#hz').innerHTML = `<div class="hh">풍량 과다 → <b>댐퍼를 닫아</b> 설계풍량에 맞추세요</div>` +
+          (es.duct === null ? `<div class="hl"><span>목표 덕트정압</span><span>덕트정압을 입력하면 나옵니다</span></div>`
+            : line('목표 덕트정압', v.duct, es.duct, 'Pa', ' <small>(댐퍼 뒤쪽에서 잰 값일 때만)</small>')) +
+          `<small>댐퍼를 조금씩 닫으며 그 지점 덕트정압이 목표값에 올 때까지 다시 재세요. 몇 % 닫아야 하는지는 팬 곡선이 있어야 계산됩니다. 전류·전압·회전수는 변하지 않거나 조금만 변해 예상하지 않습니다.</small>`;
+      } else if (adj === 'pulley') {
+        $('#hz').innerHTML = `<div class="hh">풍량 과다 → 팬 회전수를 현재의 <b>×${es.ratio}</b>로 낮추세요 (풀리 변경)</div>` +
+          (es.rpm === null ? `<div class="hl"><span>목표 회전수</span><span>회전수(측정)를 입력하면 나옵니다</span></div>` : line('목표 회전수', v.rpmM, es.rpm, 'rpm')) +
+          `<small>모터 풀리를 작게 하거나 팬 풀리를 크게 해서 회전수를 맞춥니다. 상사법칙 예상치이며, 바꾼 뒤 다시 측정해 확인하세요.</small>`;
+      } else {
+        $('#hz').innerHTML = `<div class="hh">풍량 과다 → 60Hz에서 <b>약 ${es.hz} Hz</b>로 낮추면 설계풍량 근처</div>` +
+          line('회전수', v.rpmM, es.rpm, 'rpm') + line('전압', v.voltM, es.volt, 'V', ' <small>(인버터 출력 측정값일 때만)</small>') +
+          line('전류', v.ampM, es.amp, 'A', ' <small>(참고용)</small>') + line('덕트정압', v.duct, es.duct, 'Pa') +
+          `<small>팬 상사법칙 예상치입니다(60Hz 풀부하 측정 기준, 덕트 저항 일정 가정). 낮춘 뒤 다시 측정해 확인하세요.${warn}</small>`;
+      }
     }
     $('#pts').textContent = `측정점수 ${c.filled} / ${c.total} 점`;
   }

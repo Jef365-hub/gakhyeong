@@ -98,5 +98,5 @@ export function estimates(flowCmh, designCmh, vals = {}, full = 60) {
   if (hz === null) return null;
   const q = designCmh / flowCmh;
   const pick = (v, f, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * f * d) / d : null);
-  return { hz, rpm: pick(vals.rpmM, q, 1), volt: pick(vals.voltM, q, 1), amp: pick(vals.ampM, q * q, 10), duct: pick(vals.duct, q * q, 10) };
+  return { hz, ratio: Math.round(q * 1000) / 1000, rpm: pick(vals.rpmM, q, 1), volt: pick(vals.voltM, q, 1), amp: pick(vals.ampM, q * q, 10), duct: pick(vals.duct, q * q, 10) };
 }
