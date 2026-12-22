@@ -136,7 +136,7 @@ function wireBackup() {
 function renderHome() {
   const sites = store.sites();
   app.innerHTML = `
-    <div class="top">각형 풍량 측정 <small>v2</small></div>
+    <div class="top">각형 풍량 측정 <small>사명이엔지</small></div>
     <div class="sec"><div class="row"><div class="f"><label>작성자 (내보내기에 들어갑니다)</label>
       <input id="author" value="${esc(store.getAuthor())}" autocomplete="off"></div></div></div>
     ${sites.length ? sites.map((s) => `<a class="card" href="#/s/${esc(s.id)}"><div><b>${esc(s.name)}</b>
@@ -146,11 +146,8 @@ function renderHome() {
     <div class="sec" id="addRow" hidden><div class="row"><div class="f"><label>현장명 (40자까지)</label>
       <input id="siteInput" maxlength="40" autocomplete="off"></div>
       <button class="btn" id="addSiteOk" style="flex:0 0 80px;align-self:flex-end">추가</button></div></div>
-    ${backupRow}
-    <div class="btns"><button class="btn g" id="expAll">엑셀 내보내기(전체)</button>
-      <button class="btn g" id="impV1">기존(v1) 기록 가져오기</button></div>`;
+    <div class="btns"><button class="btn g" id="expAll">엑셀 내보내기(전체)</button></div>`;
   $('#author').addEventListener('input', (e) => store.setAuthor(e.target.value));
-  wireBackup();
   const add = () => {
     const s = attempt(() => store.addSite($('#siteInput').value));
     if (s) location.hash = '#/s/' + s.id;
@@ -159,11 +156,6 @@ function renderHome() {
   $('#addSiteOk').onclick = add;
   $('#siteInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
   $('#expAll').onclick = () => exportFile(sites.flatMap((s) => store.list(s.id)));
-  $('#impV1').onclick = () => {
-    const n = store.importV1();
-    toast(n ? `${n}건을 가져왔습니다 (미분류 현장)` : '가져올 새 기록이 없습니다');
-    renderHome();
-  };
 }
 
 // ---------- 현장 (장비별 묶음) ----------
