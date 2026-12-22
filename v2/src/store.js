@@ -16,7 +16,7 @@ export function createStore(storage) {
   let state = { sites: [], records: [], statics: {}, author: '' };
 
   const blank = (siteId, kind = 'ahu') => ({
-    id: newId(), siteId, kind, pos: POSITIONS[kind][0][0], ducts: {}, date: isoDate(), equipNo: '', location: '', zone: '', adjust: 'inv',
+    id: newId(), siteId, kind, pos: POSITIONS[kind][0][0], ducts: {}, date: isoDate(), equipNo: '', location: '', zone: '', adjust: 'inv', kindLocked: false,
     w: null, h: null, designCmh: null, note: '', values: [], own: {}, updatedAt: Date.now(),
   });
   const normRec = (r, siteId) => ({
@@ -25,6 +25,7 @@ export function createStore(storage) {
     values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [],
     own: isObj(r.own) ? r.own : {},
     ducts: isObj(r.ducts) ? r.ducts : {},
+    kindLocked: r.kindLocked === true,
     kindStash: isObj(r.kindStash) ? r.kindStash : {},
     adjust: ['inv', 'damper', 'pulley'].includes(r.adjust) ? r.adjust : 'inv',
     updatedAt: Number(r.updatedAt) || Date.now(),
@@ -118,9 +119,11 @@ export function createStore(storage) {
     // ---- 측정 ----
     list: (siteId) => state.records.filter((r) => r.siteId === siteId).sort((a, b) => b.updatedAt - a.updatedAt),
     get: find,
-    create(siteId, kind = 'ahu') {
+    // locked=true: 현장 화면에서 공조기/송풍기 필터를 고르고 만든 측정. 시트에 그 대상만 보인다.
+    create(siteId, kind = 'ahu', locked = false) {
       if (!site(siteId)) throw new Error('현장을 먼저 등록하세요');
       const r = blank(siteId, kindOf(kind));
+      r.kindLocked = locked === true;
       state.records.push(r); save(); return r;
     },
     update(id, patch) {

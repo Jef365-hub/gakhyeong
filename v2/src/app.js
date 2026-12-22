@@ -191,7 +191,7 @@ function renderSite(site) {
     renderSite(site);
     toast('삭제했습니다');
   });
-  $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu'); pendingNew = n.id; location.hash = '#/r/' + n.id; };
+  $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu', filter !== 'all'); pendingNew = n.id; location.hash = '#/r/' + n.id; };
   wireBackup();
   $('#expSite').onclick = () => exportFile(all, site.name);
   $('#renSite').onclick = () => {
@@ -227,7 +227,7 @@ function renderEdit(rec) {
   app.innerHTML = `
     <div class="top"><a href="#/s/${esc(rec.siteId)}">◂ ${esc(siteName(rec.siteId))}</a><span>각형 풍량 측정</span><span style="width:20px"></span></div>
     <div class="sec">
-      <div class="seg" id="kind">${Object.entries(KINDS).map(([k, l]) =>
+      <div class="seg" id="kind">${Object.entries(KINDS).filter(([k]) => !rec.kindLocked || k === rec.kind).map(([k, l]) =>
         `<button type="button" class="opt ${rec.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px">
         <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
