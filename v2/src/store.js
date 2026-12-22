@@ -214,6 +214,23 @@ export function createStore(storage) {
       save(); return add.length;
     },
 
+    // ---- 시트 열기 전 상태(저장 전 변경 취소용) ----
+    // 기록 + 그 기록이 쓰는 공유 정압을 문자열로 찍어 두고(수정시각 제외), 같은 문자열이면 "변경 없음"이다.
+    snapshotRecord(id) {
+      const r = find(id);
+      if (!r) return null;
+      const { updatedAt: _u, ...rec } = r;
+      return JSON.stringify({ rec, key: equip(r) ? skey(r) : null, st: equip(r) ? state.statics[skey(r)] ?? null : null });
+    },
+    restoreRecord(id, snapStr) {
+      const i = state.records.findIndex((r) => r.id === id);
+      if (i < 0) return false;
+      const p = JSON.parse(snapStr);
+      state.records[i] = normRec({ ...p.rec, updatedAt: Date.now() }, state.records[i].siteId);
+      if (p.key) { if (p.st === null) delete state.statics[p.key]; else state.statics[p.key] = p.st; }
+      save(); return true;
+    },
+
     // ---- 저장 지점 ----
     backups: () => readBackups().map(({ data, ...m }) => m).reverse(),
     saveBackup(label = '직접 저장') { return snap(label, false) !== null; },

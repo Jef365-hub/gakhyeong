@@ -64,6 +64,45 @@ function pickSite(excludeId) {
   });
 }
 
+// 저장 전 변경 관리: 입력은 자동 보관되지만, 시트를 나갈 때 "저장 / 변경 버리기"를 묻는다.
+// 시트를 연 시점(또는 마지막 「저장」 시점)의 상태를 draft.snap에 기억해 둔다(앱이 꺼져도 남도록 localStorage).
+const DRAFT_KEY = 'gak-sheet-v2-draft';
+let draft = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY)); return d && d.id && d.snap ? d : null; } catch { return null; } })();
+const setDraft = (d) => { draft = d; try { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); } catch { /* 저장 공간 부족이면 무시 */ } };
+let pendingNew = null; // 방금 만든(새 측정·복제) 기록 id
+const isDirty = () => !!draft && !!store.get(draft.id) && store.snapshotRecord(draft.id) !== draft.snap;
+function updateSv() {
+  const el = document.getElementById('sv');
+  if (!el || !draft) return;
+  const d = isDirty();
+  el.className = 'sv' + (d ? ' dirty' : '');
+  el.textContent = d ? '● 저장 전 변경이 있습니다 (입력은 자동 보관 중, 나갈 때 저장 여부를 묻습니다)' : '✓ 저장됨';
+}
+function leavePrompt() {
+  if (document.getElementById('leaveOv') || !draft) return;
+  const d = draft, r = store.get(d.id);
+  const name = `${r.equipNo || '장비번호 없음'} ${ductsOf(r).map((x) => posLabel(r.kind, x.pos)).join('·')}`.trim();
+  const ov = document.createElement('div');
+  ov.className = 'overlay'; ov.id = 'leaveOv';
+  ov.innerHTML = `<div class="sheet"><b>저장 안 한 변경이 있습니다</b><small>${esc(name)} — ${d.isNew ? '새로 만든 측정입니다.' : '입력은 자동 보관되어 있습니다.'} 저장하면 그대로 두고, 버리면 ${d.isNew ? '이 새 측정을 지웁니다' : '연 시점의 값으로 돌아갑니다'}.</small>
+    <button class="btn" data-a="save">저장하고 나가기</button>
+    <button class="btn d" data-a="discard">${d.isNew ? '이 새 측정 삭제' : '변경 버리기'}</button>
+    <button class="btn g" data-a="stay">계속 편집</button></div>`;
+  ov.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    ov.remove();
+    if (b.dataset.a === 'stay') { location.hash = '#/r/' + d.id; return; }
+    if (b.dataset.a === 'discard') {
+      if (d.isNew) store.remove(d.id); else store.restoreRecord(d.id, d.snap);
+      toast(d.isNew ? '새 측정을 삭제했습니다' : '변경을 버렸습니다');
+    } else toast('저장했습니다');
+    setDraft(null);
+    route();
+  });
+  document.body.appendChild(ov);
+}
+
 // 저장 지점: 직접 저장 + 삭제 직전 자동 저장
 const tstr = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 function openRestore() {
@@ -160,7 +199,7 @@ function renderSite(site) {
     renderSite(site);
     toast('삭제했습니다');
   });
-  $('#newRec').onclick = () => { location.hash = '#/r/' + store.create(site.id, filter === 'fan' ? 'fan' : 'ahu').id; };
+  $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu'); pendingNew = n.id; location.hash = '#/r/' + n.id; };
   wireBackup();
   $('#expSite').onclick = () => exportFile(all, site.name);
   $('#renSite').onclick = () => {
@@ -224,9 +263,10 @@ function renderEdit(rec) {
       <h3>덕트정압 · 전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div><div class="share" id="share"></div></div>
     <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
+    <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
-    <div class="sv">✓ 입력하면 자동 저장됩니다</div>`;
+    <div class="sv" id="sv"></div>`;
 
   app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
     if (cur().kind === b.dataset.kind) return;
@@ -242,17 +282,27 @@ function renderEdit(rec) {
     if (el.dataset.n !== 'designCmh') buildSize();
     buildResult();
   }));
-  $('#dup').onclick = () => { location.hash = '#/r/' + store.duplicate(id).id; toast('복제했습니다'); };
+  $('#dup').onclick = () => { const n = store.duplicate(id); setDraft(null); pendingNew = n.id; location.hash = '#/r/' + n.id; toast('복제했습니다'); };
+  $('#commit').onclick = () => { setDraft({ ...draft, snap: store.snapshotRecord(id), isNew: false }); updateSv(); toast('저장했습니다'); };
+  $('#revert').onclick = () => {
+    if (!isDirty()) return toast('바뀐 내용이 없습니다');
+    if (!confirm('이 시트를 처음 열었을 때(또는 마지막 저장) 상태로 되돌릴까요?')) return;
+    store.restoreRecord(id, draft.snap);
+    renderEdit(cur());
+    toast('변경을 취소했습니다');
+  };
   $('#mv').onclick = async () => {
     const to = await pickSite(cur().siteId);
     if (!to) return;
     attempt(() => store.moveRecord(id, to));
+    setDraft(null);
     toast(`'${siteName(to)}' 현장으로 이동했습니다`);
     location.hash = '#/s/' + to;
   };
   $('#del').onclick = () => {
     if (!confirm('이 기록을 삭제할까요?')) return;
     const sid = cur().siteId;
+    setDraft(null);
     store.remove(id);
     location.replace('#/s/' + sid);
   };
@@ -416,16 +466,23 @@ function renderEdit(rec) {
       : '장비번호를 적으면 같은 장비의 다른 시트와 이 값들이 공유됩니다';
   }
 
-  buildPos(); buildSize(); buildResult(); buildStatic();
+  buildPos(); buildSize(); buildResult(); buildStatic(); updateSv();
 }
 
 // ---------- 라우팅 ----------
 function route() {
   const h = location.hash;
-  let m;
-  if ((m = h.match(/^#\/r\/(.+)$/))) {
+  let m = h.match(/^#\/r\/(.+)$/);
+  // 다른 화면으로 나가는 중이고 저장 전 변경이 있으면 아래 화면을 그린 뒤 묻는다
+  let ask = false;
+  if (draft && !(m && m[1] === draft.id)) {
+    if (!store.get(draft.id) || !isDirty()) setDraft(null); else ask = true;
+  }
+  if (m) {
     const rec = store.get(m[1]);
     if (!rec) { location.replace('#/'); return; }
+    if (!draft) { setDraft({ id: rec.id, snap: store.snapshotRecord(rec.id), isNew: pendingNew === rec.id }); }
+    pendingNew = null;
     renderEdit(rec);
   } else if ((m = h.match(/^#\/s\/(.+)$/))) {
     const s = store.sites().find((x) => x.id === m[1]);
@@ -433,7 +490,10 @@ function route() {
     renderSite(s);
   } else renderHome();
   window.scrollTo(0, 0);
+  if (ask) leavePrompt();
 }
+app.addEventListener('input', updateSv);
+app.addEventListener('click', () => setTimeout(updateSv, 0));
 addEventListener('hashchange', route);
 route();
 navigator.storage?.persist?.(); // 저장 공간이 부족해도 현장 데이터를 지우지 않도록 요청
