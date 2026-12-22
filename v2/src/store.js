@@ -25,6 +25,7 @@ export function createStore(storage) {
     values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [],
     own: isObj(r.own) ? r.own : {},
     ducts: isObj(r.ducts) ? r.ducts : {},
+    kindStash: isObj(r.kindStash) ? r.kindStash : {},
     adjust: ['inv', 'damper', 'pulley'].includes(r.adjust) ? r.adjust : 'inv',
     updatedAt: Number(r.updatedAt) || Date.now(),
   });
@@ -128,7 +129,15 @@ export function createStore(storage) {
       const { id: _i, siteId: _s, own: _o, ...rest } = patch;
       if ('kind' in rest) {
         rest.kind = kindOf(rest.kind);
-        if (rest.kind !== r.kind) { rest.pos = POSITIONS[rest.kind][0][0]; rest.ducts = {}; }
+        if (rest.kind !== r.kind) {
+          // 공조기↔송풍기를 오가도 각자 입력했던 장비번호·위치·각형이 남도록 대상별로 보관한다
+          const take = (x) => ({ equipNo: x.equipNo, pos: x.pos, ducts: x.ducts, w: x.w, h: x.h, designCmh: x.designCmh, values: x.values });
+          r.kindStash = isObj(r.kindStash) ? r.kindStash : {};
+          r.kindStash[r.kind] = take(r);
+          const prev = r.kindStash[rest.kind];
+          if (prev) Object.assign(rest, take(prev));
+          else Object.assign(rest, { equipNo: '', pos: POSITIONS[rest.kind][0][0], ducts: {} });
+        }
       }
       if ('pos' in rest && rest.pos !== r.pos && !('ducts' in rest)) {
         // 위치를 바꾸면 현재 각형을 보관하고, 새 위치의 각형을 불러온다(없으면 빈 각형).

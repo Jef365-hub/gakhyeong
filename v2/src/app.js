@@ -271,7 +271,7 @@ function renderEdit(rec) {
 
   app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
     if (cur().kind === b.dataset.kind) return;
-    store.update(id, { kind: b.dataset.kind, equipNo: '' }); // 장비번호는 공조기·송풍기가 서로 달라 비운다
+    store.update(id, { kind: b.dataset.kind }); // 장비번호는 대상(공조기/송풍기)별로 따로 기억된다
     renderEdit(cur());
   });
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
