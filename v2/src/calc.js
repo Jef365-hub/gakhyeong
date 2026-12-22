@@ -74,3 +74,11 @@ export function parseSigned(text) {
   if (n === null) return null;
   return neg && n !== 0 ? -n : n;
 }
+
+// 팬 상사법칙(풍량 ∝ 회전수 ∝ 주파수): 풀부하(기본 60Hz)에서 잰 풍량이 설계보다 많을 때
+// 설계풍량이 되는 주파수 = 60 × 설계 / 실측. 실측이 설계 이하이면 null.
+export function freqEstimate(flowCmh, designCmh, full = 60) {
+  if (!(flowCmh > 0) || !(designCmh > 0) || flowCmh <= designCmh) return null;
+  const hz = Math.round((full * designCmh / flowCmh) * 10) / 10;
+  return Number.isFinite(hz) ? hz : null;
+}

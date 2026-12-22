@@ -1,5 +1,5 @@
 import { cellCount, resizeValues, isoDate } from './calc.js';
-import { STATIC_ITEMS } from './model.js';
+import { itemsOf, POSITIONS } from './model.js';
 
 const KEY = 'gak-sheet-v2';
 const V1_KEY = 'gak-sheet-v1';
@@ -15,7 +15,7 @@ export function createStore(storage) {
   let state = { sites: [], records: [], statics: {}, author: '' };
 
   const blank = (siteId, kind = 'ahu') => ({
-    id: newId(), siteId, kind, pos: '', date: isoDate(), equipNo: '', location: '', zone: '',
+    id: newId(), siteId, kind, pos: POSITIONS[kind][0][0], ducts: {}, date: isoDate(), equipNo: '', location: '', zone: '',
     w: null, h: null, designCmh: null, note: '', values: [], own: {}, updatedAt: Date.now(),
   });
   const normRec = (r, siteId) => ({
@@ -23,6 +23,7 @@ export function createStore(storage) {
     date: typeof r.date === 'string' && r.date ? r.date : isoDate(Number(r.updatedAt) || Date.now()),
     values: Array.isArray(r.values) && r.values.every(Array.isArray) ? r.values : [],
     own: isObj(r.own) ? r.own : {},
+    ducts: isObj(r.ducts) ? r.ducts : {},
     updatedAt: Number(r.updatedAt) || Date.now(),
   });
   const ensureLegacy = () => {
@@ -95,7 +96,19 @@ export function createStore(storage) {
       const r = find(id);
       if (!r) throw new Error('기록 없음: ' + id);
       const { id: _i, siteId: _s, own: _o, ...rest } = patch;
-      if ('kind' in rest) { rest.kind = kindOf(rest.kind); if (rest.kind !== r.kind) rest.pos = ''; }
+      if ('kind' in rest) {
+        rest.kind = kindOf(rest.kind);
+        if (rest.kind !== r.kind) { rest.pos = POSITIONS[rest.kind][0][0]; rest.ducts = {}; }
+      }
+      if ('pos' in rest && rest.pos !== r.pos && !('ducts' in rest)) {
+        // 위치를 바꾸면 현재 각형을 보관하고, 새 위치의 각형을 불러온다(없으면 빈 각형).
+        // 위치를 아직 안 고른 기록(v1 가져온 것)이면 지금 입력한 각형을 새 위치로 넘긴다.
+        const np = rest.pos;
+        if (r.pos !== '') r.ducts[r.pos] = { w: r.w, h: r.h, designCmh: r.designCmh, values: r.values };
+        const nd = r.ducts[np];
+        delete r.ducts[np];
+        if (nd || r.pos !== '') Object.assign(r, { w: null, h: null, designCmh: null, values: [] }, nd || {});
+      }
       Object.assign(r, rest);
       if ('w' in rest || 'h' in rest) {
         // 늘리기만 한다: 줄어든 구간의 값은 숨겨진 채 보존(크기 입력 중간 단계에서 값이 사라지지 않게)
@@ -133,13 +146,13 @@ export function createStore(storage) {
       const out = {};
       if (!r) return out;
       const src = equip(r) ? (isObj(state.statics[skey(r)]) ? state.statics[skey(r)] : {}) : r.own;
-      for (const [k] of STATIC_ITEMS[r.kind]) out[k] = typeof src[k] === 'number' && Number.isFinite(src[k]) ? src[k] : null;
+      for (const [k] of itemsOf(r.kind)) out[k] = typeof src[k] === 'number' && Number.isFinite(src[k]) ? src[k] : null;
       return out;
     },
     setStatic(id, field, value) {
       const r = find(id);
       if (!r) throw new Error('기록 없음: ' + id);
-      if (!STATIC_ITEMS[r.kind].some(([k]) => k === field)) throw new Error('알 수 없는 정압 항목: ' + field);
+      if (!itemsOf(r.kind).some(([k]) => k === field)) throw new Error('알 수 없는 정압 항목: ' + field);
       let t;
       if (equip(r)) { const k = skey(r); if (!isObj(state.statics[k])) state.statics[k] = {}; t = state.statics[k]; } else t = r.own;
       if (value === null) delete t[field]; else t[field] = value;
@@ -151,7 +164,7 @@ export function createStore(storage) {
         let src;
         if (equip(r)) { const k = skey(r); if (seen.has(k)) continue; seen.add(k); src = state.statics[k]; } else src = r.own;
         if (!isObj(src)) continue;
-        const items = STATIC_ITEMS[r.kind].filter(([k]) => typeof src[k] === 'number').map(([k, label]) => [label, src[k]]);
+        const items = itemsOf(r.kind).filter(([k]) => typeof src[k] === 'number').map(([k, label]) => [label, src[k]]);
         if (items.length) rows.push({ siteId: r.siteId, kind: r.kind, equipNo: String(r.equipNo ?? '').trim(), items });
       }
       return rows;

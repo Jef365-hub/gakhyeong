@@ -1,5 +1,5 @@
-import { markings, calculate, parseSigned, visibleValues, nextCell } from './calc.js';
-import { KINDS, POSITIONS, STATIC_ITEMS, posLabel } from './model.js';
+import { markings, calculate, parseSigned, parseNum, freqEstimate, visibleValues, nextCell } from './calc.js';
+import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
 
@@ -144,11 +144,15 @@ function renderSite(site) {
 }
 
 function cardHtml(r) {
-  const c = calculate(r);
+  const ds = ductsOf(r);
   const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
-  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${esc(posLabel(r.kind, r.pos)) || '위치 미선택'}</b>
+  const chips = ds.map((d) => {
+    const c = calculate(d);
+    return `<div class="chip ${state(c)}"><small>${d.pos}</small>${c.pct === null ? '-' : f1(c.pct) + '%'}</div>`;
+  }).join('');
+  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${ds.map((d) => esc(posLabel(r.kind, d.pos))).join(' · ') || '위치 미선택'}</b>
     <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || '세부위치 없음'} · ${size}</small></div>
-    <div class="chip ${state(c)}">${c.pct === null ? '-' : f1(c.pct) + '%'}</div>
+    <div class="chips">${chips}</div>
     <button type="button" class="cdel" data-del="${esc(r.id)}" aria-label="삭제">🗑</button></a>`;
 }
 
@@ -179,15 +183,15 @@ function renderEdit(rec) {
       <div>실측풍량<b id="q">-</b></div>
       <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
     </div>
+    <div class="hz" id="hz" hidden></div>
     <div class="pts" id="pts"></div>
-    <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="share" id="share"></div></div>
+    <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="sums" id="sums"></div>
+      <h3>덕트정압 · 전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div><div class="share" id="share"></div></div>
     <div class="sec"><div class="row" style="margin-top:12px"><div class="f"><label>비고</label>
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
     <div class="sv">✓ 입력하면 자동 저장됩니다</div>`;
-
-  buildPos(); buildSize(); buildResult(); buildStatic();
 
   app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
     if (cur().kind === b.dataset.kind) return;
@@ -224,8 +228,9 @@ function renderEdit(rec) {
     $('#pos').innerHTML = POSITIONS[r.kind].map(([k, l]) =>
       `<button type="button" class="opt ${r.pos === k ? 'on' : ''}" data-pos="${k}">${l}</button>`).join('');
     $('#pos').querySelectorAll('[data-pos]').forEach((b) => b.onclick = () => {
-      store.update(id, { pos: cur().pos === b.dataset.pos ? '' : b.dataset.pos });
-      buildPos();
+      if (cur().pos === b.dataset.pos) return;
+      store.update(id, { pos: b.dataset.pos });
+      renderEdit(cur()); // 위치마다 각형 크기·설계풍량·풍속값이 달라진다
     });
   }
 
@@ -281,7 +286,39 @@ function renderEdit(rec) {
     $('#pct').className = 'pct ' + state(c);
     $('#pv').textContent = c.pct === null ? '-' : f1(c.pct) + ' %';
     $('#pt').textContent = c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위';
+    const hz = freqEstimate(c.flowCmh, cur().designCmh);
+    $('#hz').hidden = hz === null;
+    if (hz !== null) $('#hz').innerHTML = `풍량 과다 → 60Hz에서 <b>약 ${hz} Hz</b>로 낮추면 설계풍량 근처<small>팬 상사법칙(풍량∝주파수) 예상치입니다. 낮춘 뒤 다시 측정해 확인하세요.${hz < 30 ? ' 30Hz 미만은 모터 냉각·효율을 점검하세요.' : ''}</small>`;
     $('#pts').textContent = `측정점수 ${c.filled} / ${c.total} 점`;
+  }
+
+  // 부호 버튼: 칸에는 숫자만 적고 부호는 버튼으로 정한다. 처음엔 원래 나와야 할 부호(흡입 −, 토출 +)가 들어 있다.
+  const signedCell = (k, label, expect, v) =>
+    `<div class="si"><label>${esc(label)}</label><button type="button" class="pm" data-pm="${k}" data-neg="${v !== null ? (v < 0 ? 1 : 0) : (expect === '-' ? 1 : 0)}"></button>
+      <input data-s="${k}" inputmode="decimal" autocomplete="off" value="${v === null ? '' : num(Math.abs(v))}"></div>`;
+  const paint = (b) => { const n = b.dataset.neg === '1'; b.textContent = n ? '−' : '+'; b.classList.toggle('minus', n); };
+  const save = (k, el, b) => {
+    const n = parseSigned(el.value.replace(/[-−]/g, ''));
+    store.setStatic(id, k, n === null ? null : b.dataset.neg === '1' ? -n : n);
+    buildSums();
+  };
+  function wireSigned(root) {
+    root.querySelectorAll('[data-pm]').forEach((b) => {
+      paint(b);
+      const el = root.querySelector(`[data-s="${b.dataset.pm}"]`);
+      el.addEventListener('input', () => { if (/[-−]/.test(el.value)) el.value = el.value.replace(/[-−]/g, ''); save(b.dataset.pm, el, b); });
+      b.onclick = () => { b.dataset.neg = b.dataset.neg === '1' ? '0' : '1'; paint(b); save(b.dataset.pm, el, b); };
+    });
+  }
+
+  function buildSums() {
+    const v = store.getStatic(id);
+    const box = (name, x) => `<div><span>${name}</span><b>${x === null ? '-' : x.toFixed(1)} Pa</b></div>`;
+    const dif = (a, b2) => (v[a] === null || v[b2] === null ? null : v[a] - v[b2]);
+    const ab = (x) => (x === null ? null : Math.abs(x));
+    $('#sums').innerHTML = cur().kind === 'ahu'
+      ? box('RF 합산', dif('rfOut', 'rfIn')) + box('필터 차압', ab(dif('filtBefore', 'filtAfter'))) + box('SF 합산', dif('sfOut', 'sfIn'))
+      : box('흡입·토출 합산', dif('fanOut', 'fanIn'));
   }
 
   function buildStatic() {
@@ -290,25 +327,24 @@ function renderEdit(rec) {
     $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)';
     const items = STATIC_ITEMS[r.kind];
     $('#st').style.gridTemplateColumns = `repeat(${items.length},1fr)`;
-    $('#st').innerHTML = items.map(([k, label, sign]) =>
-      `<div class="si"><label>${esc(label)}</label><input data-s="${k}" inputmode="decimal" autocomplete="off" value="${num(vals[k])}">
-        <button type="button" class="pm" data-pm="${k}"></button></div>`).join('');
-    const sync = (el) => { const b = $(`#st [data-pm="${el.dataset.s}"]`); b.textContent = el.value.trim().startsWith('-') ? '−' : '+'; b.classList.toggle('minus', b.textContent === '−'); };
-    $('#st').querySelectorAll('[data-s]').forEach(sync);
+    $('#st').innerHTML = items.map(([k, label, sign]) => signedCell(k, label, sign, vals[k])).join('');
+    wireSigned($('#st'));
+    // 덕트정압(부호 있음) + 전류·전압·회전수(설계/측정)
+    const m = Object.fromEntries(MOTOR_ITEMS.map(([k, l, u]) => [k, [l, u]]));
+    const pair = (name, unit, d, e) => `<div class="mr"><span>${name} <small>${unit}</small></span>
+      <input data-m="${d}" placeholder="설계" inputmode="decimal" autocomplete="off" value="${num(vals[d])}">
+      <input data-m="${e}" placeholder="측정" inputmode="decimal" autocomplete="off" value="${num(vals[e])}"></div>`;
+    $('#mt').innerHTML = `<div class="mr"><span>덕트정압 <small>Pa</small></span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
+      pair('전류', 'A', 'ampD', 'ampM') + pair('전압', 'V', 'voltD', 'voltM') + pair('회전수', 'rpm', 'rpmD', 'rpmM');
+    wireSigned($('#ductc'));
+    $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => store.setStatic(id, el.dataset.m, parseNum(el.value))));
+    buildSums();
     $('#share').textContent = String(r.equipNo ?? '').trim()
-      ? `같은 현장의 '${String(r.equipNo).trim()}' ${KINDS[r.kind]} 시트와 정압값이 공유됩니다`
-      : '장비번호를 적으면 같은 장비의 다른 시트와 정압값이 공유됩니다';
-    $('#st').querySelectorAll('[data-s]').forEach((el) => el.addEventListener('input', () => {
-      store.setStatic(id, el.dataset.s, parseSigned(el.value));
-      sync(el);
-    }));
-    $('#st').querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => {
-      const el = $(`#st [data-s="${b.dataset.pm}"]`);
-      el.value = el.value.trim().startsWith('-') ? el.value.trim().slice(1) : '-' + el.value.trim();
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.focus();
-    });
+      ? `같은 현장의 '${String(r.equipNo).trim()}' ${KINDS[r.kind]} 시트와 이 값들이 공유됩니다`
+      : '장비번호를 적으면 같은 장비의 다른 시트와 이 값들이 공유됩니다';
   }
+
+  buildPos(); buildSize(); buildResult(); buildStatic();
 }
 
 // ---------- 라우팅 ----------

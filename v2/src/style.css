@@ -78,3 +78,22 @@ table.g input:focus{outline:2px solid #b45309;outline-offset:-2px;background:#ff
 .gtool button{width:100%;padding:9px;border:1px solid #b45309;background:#fff7ed;color:#b45309;border-radius:8px;font-size:13px;font-family:inherit}
 table.g input.neg{color:#c00;font-weight:700}
 .cdel{filter:grayscale(.3);min-width:36px;border:0;background:transparent;font-size:18px;padding:6px 8px;margin-left:4px;opacity:.7}
+
+/* v2.4: 부호 버튼 위·값 아래, 합산, 전동기 */
+.chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.chips .chip small{display:block;font-size:9px;margin:0;opacity:.8}
+.pm{margin:2px 0 4px}
+.sums{display:flex;gap:6px;margin-top:8px}
+.sums div{flex:1;background:#fff7ed;border-radius:8px;padding:6px 4px;text-align:center;font-size:11px;color:#7c4a14}
+.sums b{display:block;font-size:14px;color:#111;margin-top:2px}
+.mt .mr{display:flex;align-items:center;gap:6px;margin-top:6px}
+.mt .mr>span{flex:0 0 78px;font-size:13px;font-weight:700;color:#334}
+.mt .mr small{font-weight:400;color:#889}
+.mt input{flex:1;min-width:0;border:1px solid #cbd0d6;border-radius:8px;padding:8px 6px;font-size:14px;text-align:center;font-family:inherit;background:#fff}
+.mt .duct{flex:1;display:flex}
+.mt .duct .si{flex:1;flex-direction:row;gap:6px;align-items:center}
+.mt .duct .pm{width:44px;flex:0 0 44px;margin:0}
+.hz{margin:8px 14px 0;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #e0b27a;font-size:14px;color:#7c3a0a;text-align:center}
+.hz b{font-size:18px;color:#c2410c}
+.hz small{display:block;font-size:11px;color:#8a6a4a;margin-top:3px}
+.mt .duct .si label{display:none}

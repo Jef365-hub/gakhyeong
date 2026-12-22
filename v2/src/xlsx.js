@@ -1,6 +1,6 @@
 // 가벼운 xlsx 생성기: 무압축 zip + inline string. 외부 라이브러리 없음.
 import { calculate, visibleValues } from './calc.js';
-import { KINDS, posLabel } from './model.js';
+import { KINDS, posLabel, ductsOf } from './model.js';
 
 const enc = new TextEncoder();
 // XML 1.0이 허용하지 않는 제어문자(0-8, 11, 12, 14-31)는 버린다
@@ -72,7 +72,9 @@ function zip(files) {
   return out;
 }
 
-export function buildXlsx(records, author, ctx = { siteName: () => '', statics: [] }) {
+export function buildXlsx(recordsIn, author, ctx = { siteName: () => '', statics: [] }) {
+  // 한 기록에 SA·RA 등 여러 위치의 각형이 있으면 위치마다 한 줄로 푼다
+  const records = recordsIn.flatMap((rec) => ductsOf(rec).map((d) => ({ ...rec, ...d })));
   const summary = [['번호', '현장명', '대상', '장비번호', '측정위치', '세부위치', '공조지역', '작성일자', '가로(mm)', '세로(mm)', '설계풍량(CMH)',
     '측정점수', '평균풍속(m/s)', '실측풍량(CMH)', '설계대비(%)', '비고', '작성자', '수정시각']];
   const values = [['번호', '장비번호', '행', '열', '풍속(m/s)']];
@@ -87,7 +89,7 @@ export function buildXlsx(records, author, ctx = { siteName: () => '', statics: 
       if (typeof v === 'number') values.push([no, rec.equipNo, 'ABCDEFGH'[r], k + 1, v]);
     }));
   });
-  const statics = [['현장명', '대상', '장비번호', '항목', '값(Pa)']];
+  const statics = [['현장명', '대상', '장비번호', '항목', '값']];
   for (const g of ctx.statics) for (const [label, v] of g.items) statics.push([ctx.siteName(g.siteId), KINDS[g.kind] ?? '', g.equipNo, label, v]);
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   return zip([
