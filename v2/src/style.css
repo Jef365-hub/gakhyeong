@@ -150,3 +150,6 @@ table.g input.neg{color:#c00;font-weight:700}
 .btns #savePhotos,.btns #shot{flex:1}
 .pname{text-align:center}
 .pname::placeholder{text-align:center}
+
+.pbig{max-height:42vh;flex:0 1 auto;min-height:0}
+.overlay .sheet{max-height:88vh}

@@ -164,7 +164,7 @@ function viewPhoto(rec, p, n, done) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><img class="pbig" src="${url}" alt=""><small>${esc(p.label)}${p.saved ? ' · 사진첩에 저장함' : ''}</small>
-    <button class="btn" data-a="save">사진첩에 저장</button><button class="btn d" data-a="del">이 사진 삭제</button><button class="btn g" data-a="x">닫기</button></div>`;
+    <button class="btn" data-a="save">사진첩에 저장</button><button class="btn d" data-a="del">이 사진 삭제</button><button class="btn g" data-a="x" style="text-align:center">닫기</button></div>`;
   ov.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b && e.target !== ov) return;
