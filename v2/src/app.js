@@ -81,7 +81,7 @@ async function shareSite(site, records) {
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
     <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
-    <button class="btn" data-a="kakao" style="text-align:center">💬 카톡으로 내보내기</button>
+    <button class="btn" data-a="kakao" style="display:flex;align-items:center;justify-content:center;gap:8px"><img src="icons/kakaotalk.png" alt="" width="24" height="24" style="border-radius:6px">카톡으로 내보내기</button>
     <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 핸드폰에 저장하기</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', (e) => {
     const bt = e.target.closest('button');
