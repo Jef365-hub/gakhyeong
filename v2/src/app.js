@@ -343,9 +343,9 @@ function cardHtml(r) {
   const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
   const chips = ds.map((d) => {
     const c = calculate(d);
-    return `<div class="chip ${state(c)}"><small>${d.pos}</small>${c.pct === null ? '-' : f1(c.pct) + '%'}</div>`;
+    return `<div class="chip ${state(c)}"><small>${r.kind === 'fan' ? '' : d.pos}</small>${c.pct === null ? '-' : f1(c.pct) + '%'}</div>`;
   }).join('');
-  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${ds.map((d) => esc(posLabel(r.kind, d.pos))).join(' · ') || '위치 미선택'}</b>
+  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${ds.map((d) => esc(posLabel(r.kind, d.pos))).join(' · ') || (r.kind === 'fan' ? '송풍기' : '위치 미선택')}</b>
     <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || '세부위치 없음'} · ${size}</small></div>
     <div class="chips">${chips}</div>
     <button type="button" class="cdel" data-del="${esc(r.id)}" aria-label="삭제">🗑</button></a>`;
@@ -363,7 +363,7 @@ function renderEdit(rec) {
       <div class="row" style="margin-top:8px">
         <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
         <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
-      <div class="f" style="margin-bottom:8px"><label>측정위치</label><div class="seg" id="pos"></div></div>
+      <div class="f" style="margin-bottom:8px" id="posRow"><label>측정위치</label><div class="seg" id="pos"></div></div>
       <div class="row"><div class="f"><label>세부위치</label><input data-k="location" value="${esc(rec.location)}"></div>
         <div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
       <div class="row">
@@ -523,6 +523,7 @@ function renderEdit(rec) {
 
   function buildPos() {
     const r = cur();
+    $('#posRow').hidden = r.kind === 'fan'; // 송풍기는 측정위치 선택이 없다
     $('#pos').innerHTML = POSITIONS[r.kind].map(([k, l]) =>
       `<button type="button" class="opt ${r.pos === k ? 'on' : ''}" data-pos="${k}">${l}</button>`).join('');
     $('#pos').querySelectorAll('[data-pos]').forEach((b) => b.onclick = () => {

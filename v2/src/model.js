@@ -30,11 +30,13 @@ export const itemsOf = (kind) => [...(STATIC_ITEMS[kind] || []), ...MOTOR_ITEMS.
 const hasData = (d) => d && (d.w || d.h || d.designCmh || (d.values || []).some((r) => r.some((v) => typeof v === 'number')));
 export function ductsOf(rec) {
   const all = { ...(rec.ducts || {}), [rec.pos]: { w: rec.w, h: rec.h, designCmh: rec.designCmh, values: rec.values } };
+  if (rec.kind === 'fan') return [{ pos: rec.pos, ...all[rec.pos] }]; // 송풍기는 흡입·토출 구분 없이 한 곳만 쓴다
   return (POSITIONS[rec.kind] || []).filter(([k]) => k === rec.pos || hasData(all[k]))
     .map(([k]) => ({ pos: k, ...all[k] }));
 }
 
 export function posLabel(kind, pos) {
+  if (kind === 'fan') return ''; // 송풍기는 측정위치 표기 없음
   return (POSITIONS[kind] || []).find(([k]) => k === pos)?.[1] ?? '';
 }
 

@@ -86,7 +86,7 @@ function recordSheet(S, rec, no, ctx, author, name) {
   for (const d of ductsOf(rec)) {
     const dr = { ...rec, ...d };
     const c = calculate(dr), mw = markings(dr.w), mh = markings(dr.h);
-    sh.box(r, 1, r, COLS, `▶ ${posLabel(rec.kind, d.pos) || d.pos}   각형 ${dr.w || '-'} × ${dr.h || '-'} mm   ·   설계풍량 ${dr.designCmh ? Number(dr.designCmh).toLocaleString('en-US') : '-'} CMH`,
+    sh.box(r, 1, r, COLS, `▶ ${rec.kind === 'fan' ? '송풍기' : (posLabel(rec.kind, d.pos) || d.pos)}   각형 ${dr.w || '-'} × ${dr.h || '-'} mm   ·   설계풍량 ${dr.designCmh ? Number(dr.designCmh).toLocaleString('en-US') : '-'} CMH`,
       st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;
     if (mw.count && mh.count) {
       sh.box(r, 1, r, COLS, `덕트 표기: 첫 ${mw.first} · 간격 ${mw.step} mm  |  피토관 표기: 첫 ${mh.first} · 간격 ${mh.step} mm  |  측정 ${c.filled}/${c.total}점`, st({ sz: 9, color: '555555', bg: GRAY })); r++;
