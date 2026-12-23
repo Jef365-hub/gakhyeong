@@ -29,14 +29,19 @@ function toast(msg) {
 }
 const attempt = (fn) => { try { return fn(); } catch (e) { toast(e.message); return undefined; } };
 
-async function exportFile(records, tag = '') {
+// 엑셀 파일 이름: 작성자_현장명_측정일(가장 최근 측정 기록의 날짜)
+const fnSafe = (x) => String(x ?? '').trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+function excelBase(records) {
+  const day = records.map((r) => String(r.date || '')).filter(Boolean).sort().pop() || '';
+  return [fnSafe(store.getAuthor()) || '작성자', fnSafe(siteName(records[0].siteId)) || '현장', day.replace(/-/g, '') || 'YYYYMMDD'].join('_');
+}
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const xlsxBytes = (records) => buildXlsx(records, store.getAuthor(), { siteName, staticOf: (r) => store.getStatic(r.id) });
+
+async function exportFile(records) {
   if (!records.length) return toast('내보낼 기록이 없습니다');
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  const name = `각형측정_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${tag ? '_' + safe(tag) : ''}.xlsx`;
-  const ctx = { siteName, statics: store.staticRows(records) };
-  const file = new File([buildXlsx(records, store.getAuthor(), ctx)], name,
-    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const name = excelBase(records) + '.xlsx';
+  const file = new File([await xlsxBytes(records)], name, { type: XLSX_TYPE });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
@@ -57,9 +62,9 @@ async function shareSite(site, records) {
   const sf = (x) => String(x ?? '').trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
   let photos = [];
   try { photos = await photoDb.byRecs(records.map((r) => r.id)); } catch { /* 사진 없이 진행 */ }
-  const ctx = { siteName, statics: store.staticRows(records) };
-  const xlsxName = `각형측정_${sf(site.name) || '현장'}.xlsx`;
-  const xlsxBlob = new Blob([buildXlsx(records, store.getAuthor(), ctx)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const base = excelBase(records);
+  const xlsxName = base + '.xlsx';
+  const xlsxBlob = new Blob([await xlsxBytes(records)], { type: XLSX_TYPE });
   const entries = [{ name: xlsxName, data: xlsxBlob }];
   const extraN = {};
   photos.forEach((p) => {
@@ -69,7 +74,7 @@ async function shareSite(site, records) {
     entries.push({ name: `사진/${sf(rec.equipNo) || '장비번호없음'}/${photoName(rec, p, n)}`, data: p.blob });
   });
   const d = new Date(), q = (n) => String(n).padStart(2, '0');
-  const name = `${sf(site.name) || '현장'}_${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
+  const name = `${base}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
   const blob = await buildZip(entries);
   const file = new File([blob], name, { type: 'application/zip' });
   const ov = document.createElement('div');
@@ -85,7 +90,7 @@ async function shareSite(site, records) {
     if (a === 'kakao') {
       // 웹앱은 카톡 대화창에 파일을 직접 넣을 수 없다 → 파일을 저장하고 카카오톡을 열어, 나와의 채팅에서 고르게 한다
       downloadBlob(file, name);
-      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 카카오톡이 열리면<br>① 나와의 채팅 → ② + → ③ 파일 → ④ 내 파일 → 다운로드에서<br>방금 저장한 zip을 고르세요.';
+      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 아래 「카카오톡 열기」를 누른 뒤<br>① 나와의 채팅 → ② + → ③ 파일 → ④ 내 파일 → 다운로드에서<br>방금 저장한 zip을 고르세요.';
       const kk = ov.querySelector('#kkOpen'); kk.hidden = false; kk.style.display = 'block';
       return;
     }
@@ -471,7 +476,7 @@ function renderEdit(rec) {
       saveImages(items);
     } catch (e) { toast(e.message || '이미지를 만들지 못했습니다'); }
   };
-  $('#exp').onclick = () => exportFile([cur()], siteName(cur().siteId));
+  $('#exp').onclick = () => exportFile([cur()]);
 
   let photoUrls = [];
   let pending = null; // 촬영 중인 칸 {slot, label}
