@@ -50,7 +50,7 @@ table.g input:focus{outline:2px solid #1d4e89;outline-offset:-2px;background:#ff
 .res .in input:focus{outline:none;border-bottom:2px solid #1d4e89}
 .res .pct span{display:block;font-size:13px}
 .pts{text-align:center;font-size:12px;color:#667;margin:6px 14px 0}
-.sec h3{font-size:15px;margin:16px 0 8px;color:#333}
+.sec h3{font-size:15px;margin:16px 0 8px;color:#333;border-left:4px solid #1d4e89;padding-left:8px}
 .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .si{background:#fff;border-radius:10px;padding:6px 8px}
 .si label{font-size:12px;color:#445;font-weight:700}
@@ -146,3 +146,5 @@ table.g input.neg{color:#c00;font-weight:700}
 .mt .mp{display:grid;grid-template-columns:1fr 1fr;gap:3px}
 .mt .mp label{font-size:10px;color:#667}
 .mt .mp input{flex:none;width:100%;box-sizing:border-box;padding:8px 0;font-size:13px;font-weight:700}
+
+.btns #savePhotos,.btns #shot{flex:1}

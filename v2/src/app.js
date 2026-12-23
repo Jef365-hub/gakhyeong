@@ -94,7 +94,7 @@ function captureData(r) {
     result: { designVel: c.designVel, avgVel: c.avgVel, designCmh: r.designCmh, flowCmh: c.flowCmh, pct: c.pct, state: state(c), filled: c.filled, total: c.total,
       text: c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위' },
     statics: {
-      title: r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '정압측정(Pa)',
+      title: '정압측정(Pa)',
       items: r.kind === 'fan'
         ? [{ label: '설계', value: v.fanD }, { label: '실측', value: dif('fanOut', 'fanIn') }, { label: '흡입', value: v.fanIn }, { label: '토출', value: v.fanOut }]
         : STATIC_ITEMS[r.kind].map(([k, label]) => ({ label, value: v[k] })),
@@ -381,7 +381,8 @@ function renderEdit(rec) {
     <div class="hz" id="hz" hidden></div>
     <div class="pts" id="pts"></div>
     <div class="sec"><h3 id="stTitle"></h3><div class="sgrid" id="st"></div><div class="sums" id="sums"></div>
-      <h3>덕트정압 · 전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div>
+      <div class="mt" id="dt"></div>
+      <h3>전류 · 전압 · 회전수</h3><div class="mt" id="mt"></div>
     <div class="adj in-sec"><label>풍량 조절 방식</label><div class="seg" id="adj">${[['inv', '인버터'], ['damper', '댐퍼'], ['pulley', '풀리']].map(([k, l]) =>
       `<button type="button" class="opt ${rec.adjust === k ? 'on' : ''}" data-adj="${k}">${l}</button>`).join('')}</div></div>
       <div class="share" id="share"></div></div>
@@ -389,7 +390,7 @@ function renderEdit(rec) {
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="sec photos" id="photos"></div>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-    <div class="btns"><button class="btn g" id="shot">🖼 데이터 캡쳐 (사진첩)</button></div>
+    <div class="btns"><button class="btn g" id="savePhotos" disabled>사진첩에 사진 저장</button><button class="btn g" id="shot">데이터 캡쳐</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>`;
 
@@ -457,7 +458,8 @@ function renderEdit(rec) {
   $('#exp').onclick = () => exportFile([cur()]);
 
   let photoUrls = [];
-  let pending = null; // 촬영 중인 칸 {slot, label}
+  let pending = null; // 촬영 중인 칸 {slot, label, tmp?, replace?}
+  let newExtras = []; // 아직 사진을 등록하지 않은 추가 사진 줄 [{id, name}]
   async function buildPhotos() {
     const box = $('#photos');
     if (!box) return;
@@ -465,34 +467,48 @@ function renderEdit(rec) {
     photoUrls.forEach((u) => URL.revokeObjectURL(u)); photoUrls = [];
     let list = [], st = { count: 0, bytes: 0, saved: 0 };
     try { list = await photoDb.byRecs(photoGroup(r).map((x) => x.id)); st = await photoDb.stats(); }
-    catch { box.innerHTML = '<h3>📷 명판 사진</h3><div class="share">이 브라우저에서는 사진 저장소를 쓸 수 없습니다.</div>'; return; }
+    catch { box.innerHTML = '<h3>명판사진</h3><div class="share">이 브라우저에서는 사진 저장소를 쓸 수 없습니다.</div>'; return; }
     const slots = PHOTO_SLOTS[r.kind];
     const bySlot = (k) => list.filter((p) => p.slot === k).pop();
     const extras = list.filter((p) => !slots.some(([k]) => k === p.slot));
     const done = slots.filter(([k]) => bySlot(k)).length;
     const thumb = (p) => { const u = URL.createObjectURL(p.thumb); photoUrls.push(u); return `<img class="pth" src="${u}" data-view="${p.id}" alt="">`; };
-    box.innerHTML = `<h3>📷 명판 사진 <small class="pcnt ${done === slots.length ? 'ok' : 'warn'}">필수 ${done}/${slots.length}</small></h3>
-      ${slots.map(([k, label]) => { const p = bySlot(k); return `<div class="prow ${p ? '' : 'empty'}">
-        ${p ? thumb(p) : '<div class="pth none">미촬영</div>'}
-        <div class="pinfo"><b>${esc(label)}</b><small>${p ? (p.saved ? '촬영됨 · 사진첩 저장함' : '촬영됨') : '아직 찍지 않았습니다'}</small></div>
-        <button type="button" class="btn ${p ? 'g' : ''} pbtn" data-shoot="${k}" data-label="${esc(label)}">${p ? '다시 찍기' : '📷 촬영'}</button></div>`; }).join('')}
-      <div class="grp2">추가 사진 <span>${extras.length}장</span></div>
-      ${extras.map((p, i) => `<div class="prow">${thumb(p)}<div class="pinfo"><input class="pname" data-pn="${p.id}" maxlength="30" placeholder="사진 이름 (예: 필터 사양)" value="${esc(p.label)}"><small>${p.saved ? '사진첩 저장함' : '촬영됨'}</small></div>
-        <button type="button" class="btn g pbtn" data-view="${p.id}" data-n="${i + 1}">보기</button></div>`).join('')}
-      <button type="button" class="btn g" id="addPhoto">＋ 추가 사진 찍기</button>
-      <button type="button" class="btn g" id="savePhotos" ${list.length ? '' : 'disabled'}>이 장비 사진 모두 사진첩에 저장 (${list.length}장)</button>
+    box.innerHTML = `<h3>명판사진 <small class="pcnt ${done === slots.length ? 'ok' : 'warn'}">필수 ${done}/${slots.length}</small></h3>
+      ${slots.map(([k, label]) => { const p = bySlot(k); const note = p ? (p.saved ? '사진첩 저장함' : '') : '아직 등록하지 않았습니다'; return `<div class="prow ${p ? '' : 'empty'}">
+        ${p ? thumb(p) : '<div class="pth none">미등록</div>'}
+        <div class="pinfo"><b>${esc(label)}</b>${note ? `<small>${note}</small>` : ''}</div>
+        <button type="button" class="btn ${p ? 'g' : ''} pbtn" data-shoot="${k}" data-label="${esc(label)}">${p ? '재촬영' : '등록'}</button></div>`; }).join('')}
+      <div class="grp2">추가 사진</div>
+      ${extras.map((p) => `<div class="prow">${thumb(p)}<div class="pinfo"><input class="pname" data-pn="${p.id}" maxlength="30" placeholder="사진명" value="${esc(p.label)}">${p.saved ? '<small>사진첩 저장함</small>' : ''}</div>
+        <button type="button" class="btn g pbtn" data-reshoot="${p.id}">재촬영</button></div>`).join('')}
+      ${newExtras.map((t) => `<div class="prow empty"><div class="pth none">미등록</div><div class="pinfo"><input class="pname" data-tn="${t.id}" maxlength="30" placeholder="사진명을 적으세요" value="${esc(t.name)}"></div>
+        <button type="button" class="btn pbtn" data-regx="${t.id}">등록</button></div>`).join('')}
+      <button type="button" class="btn g" id="addPhoto">＋ 추가사진 등록</button>
       <div class="share">앱 안 사진 전체 ${st.count}장 · 약 ${mb(st.bytes)}MB ${st.saved ? `<button type="button" class="lnk" id="clearSaved">사진첩에 저장한 ${st.saved}장 정리</button>` : ''}</div>`;
+    $('#savePhotos').disabled = !list.length;
     const idx = new Map(list.map((p) => [p.id, p]));
     box.querySelectorAll('[data-view]').forEach((el) => el.addEventListener('click', () => {
       const p = idx.get(el.dataset.view);
       if (p) viewPhoto(cur(), p, extras.indexOf(p) + 1, buildPhotos);
     }));
     box.querySelectorAll('[data-shoot]').forEach((b) => b.onclick = () => {
-      if (bySlot(b.dataset.shoot) && !confirm(`'${b.dataset.label}' 사진을 다시 찍으면 기존 사진이 바뀝니다. 계속할까요?`)) return;
+      if (bySlot(b.dataset.shoot) && !confirm(`'${b.dataset.label}' 사진을 재촬영하면 기존 사진이 바뀝니다. 계속할까요?`)) return;
       pending = { slot: b.dataset.shoot, label: b.dataset.label }; $('#photoIn').click();
     });
-    // 먼저 찍고, 이름은 사진 옆 입력칸에 적는다(찍기 전에 팝업으로 묻지 않는다)
-    $('#addPhoto').onclick = () => { pending = { slot: 'extra', label: '' }; $('#photoIn').click(); };
+    // 추가 사진: 「＋ 추가사진 등록」으로 빈 줄을 만들고 → 사진명을 적고 → 「등록」으로 촬영한다. 등록된 줄은 「재촬영」.
+    $('#addPhoto').onclick = () => { newExtras.push({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: '' }); buildPhotos(); };
+    box.querySelectorAll('[data-tn]').forEach((el) => el.addEventListener('input', () => { const t = newExtras.find((x) => x.id === el.dataset.tn); if (t) t.name = el.value; }));
+    box.querySelectorAll('[data-regx]').forEach((b) => b.onclick = () => {
+      const t = newExtras.find((x) => x.id === b.dataset.regx);
+      const name = (t?.name || '').trim().slice(0, 30);
+      if (!t || !name) return toast('사진명을 먼저 적어 주세요');
+      pending = { slot: 'extra', label: name, tmp: t.id }; $('#photoIn').click();
+    });
+    box.querySelectorAll('[data-reshoot]').forEach((b) => b.onclick = () => {
+      const nm = box.querySelector(`[data-pn="${b.dataset.reshoot}"]`)?.value.trim().slice(0, 30) ?? '';
+      if (!confirm('재촬영하면 기존 사진이 바뀝니다. 계속할까요?')) return;
+      pending = { slot: 'extra', label: nm, replace: b.dataset.reshoot }; $('#photoIn').click();
+    });
     box.querySelectorAll('[data-pn]').forEach((el) => el.addEventListener('change', async () => {
       try { await photoDb.setLabel(el.dataset.pn, el.value.trim().slice(0, 30)); toast('이름을 저장했습니다'); } catch (err) { toast(err.message || '이름을 저장하지 못했습니다'); }
     }));
@@ -517,7 +533,9 @@ function renderEdit(rec) {
       const old = slot.slot === 'extra' ? [] : (await photoDb.byRecs(photoGroup(r).map((x) => x.id))).filter((p) => p.slot === slot.slot);
       await photoDb.add({ recId: id, slot: slot.slot, label: slot.label, ...img });
       for (const o of old) await photoDb.remove(o.id);
-      toast(slot.slot === 'extra' ? '사진을 저장했습니다. 옆 칸에 이름을 적어 주세요' : '사진을 저장했습니다');
+      if (slot.replace) await photoDb.remove(slot.replace);
+      if (slot.tmp) newExtras = newExtras.filter((x) => x.id !== slot.tmp);
+      toast('사진을 등록했습니다');
     } catch (err) { toast(err.message || '사진을 저장하지 못했습니다'); }
     buildPhotos();
   });
@@ -686,7 +704,7 @@ function renderEdit(rec) {
   function buildStatic() {
     const r = cur();
     const vals = store.getStatic(id);
-    $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '정압측정(Pa)';
+    $('#stTitle').textContent = '정압측정(Pa)';
     const items = STATIC_ITEMS[r.kind];
     if (r.kind === 'fan') { // 설계 · 실측(자동: 흡입·토출 합산) · 흡입 · 토출
       $('#st').style.gridTemplateColumns = 'repeat(4,1fr)';
@@ -706,8 +724,8 @@ function renderEdit(rec) {
       <div class="mp"><label>설계</label><label>측정</label>
       <input data-m="${d}" inputmode="decimal" autocomplete="off" value="${num(vals[d])}">
       <input data-m="${e}" inputmode="decimal" autocomplete="off" value="${num(vals[e])}"></div></div>`;
-    $('#mt').innerHTML = `<div class="mr"><span>덕트정압(Pa)</span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
-      `<div class="mm">${pair('전류', 'A', 'ampD', 'ampM')}${pair('전압', 'V', 'voltD', 'voltM')}${pair('회전수', 'rpm', 'rpmD', 'rpmM')}</div>`;
+    $('#dt').innerHTML = `<div class="mr"><span>덕트정압(Pa)</span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>`;
+    $('#mt').innerHTML = `<div class="mm">${pair('전류', 'A', 'ampD', 'ampM')}${pair('전압', 'V', 'voltD', 'voltM')}${pair('회전수', 'rpm', 'rpmD', 'rpmM')}</div>`;
     wireSigned($('#ductc'));
     $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => { store.setStatic(id, el.dataset.m, parseNum(el.value)); buildResult(); }));
     buildSums();

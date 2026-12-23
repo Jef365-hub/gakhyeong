@@ -113,7 +113,7 @@ function recordSheet(S, rec, no, ctx, author, name) {
 
   // 부속장치별 정압
   const v = ctx.staticOf ? ctx.staticOf(rec) || {} : {};
-  sh.box(r, 1, r, COLS, (rec.kind === 'fan' ? '정압측정(Pa)' : '부속장치별 정압 측정결과 (Pa)'), st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;
+  sh.box(r, 1, r, COLS, '정압측정(Pa)', st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;
   const hd = st({ b: 1, bg: LIGHT, bd: 1, al: 'c' }), nv = st({ bd: 1, al: 'c', nf: '0.0' });
   const items = STATIC_ITEMS[rec.kind] || [];
   const fanAct = dif(v, 'fanOut', 'fanIn');
