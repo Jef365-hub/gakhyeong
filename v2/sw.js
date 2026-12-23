@@ -1,5 +1,5 @@
 // 앱 파일을 모두 캐시해 오프라인에서도 열리게 한다. 파일을 고치면 VERSION을 올릴 것.
-const VERSION = 'gak2-v28';
+const VERSION = 'gak2-v29';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'src/app.js', 'src/calc.js', 'src/model.js', 'src/capture.js', 'src/photos.js', 'src/zip.js', 'src/store.js',
   'src/xlsx.js', 'src/style.css', 'icons/icon-192.png', 'icons/kakaotalk.png', 'icons/icon-512.png'];
 
