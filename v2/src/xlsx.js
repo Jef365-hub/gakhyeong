@@ -80,7 +80,7 @@ function recordSheet(S, rec, no, ctx, author, name) {
   const lab = st({ b: 1, bg: LIGHT, bd: 1, al: 'c' }), val = st({ bd: 1, al: 'l' });
   const kv = (rr, items) => items.forEach(([l, v, c1, c2, lc]) => { sh.set(rr, lc, l, lab); sh.box(rr, c1, rr, c2, v, val); });
   kv(r, [['현장명', ctx.siteName(rec.siteId), 2, 4, 1], ['작성자', author, 6, 7, 5], ['측정일', rec.date, 9, 10, 8]]); sh.rowH[r] = 22; r++;
-  kv(r, [['대상', KINDS[rec.kind] ?? '', 2, 4, 1], ['장비번호', rec.equipNo, 6, 7, 5], ['세부위치', rec.location, 9, 10, 8]]); sh.rowH[r] = 22; r++;
+  kv(r, [['대상', KINDS[rec.kind] ?? '', 2, 4, 1], ['장비번호', rec.equipNo, 6, 7, 5], [rec.kind === 'fan' ? '측정위치' : '세부위치', rec.location, 9, 10, 8]]); sh.rowH[r] = 22; r++;
   kv(r, [['공조지역', rec.zone, 2, 4, 1], ['풍량 조절', ADJ[rec.adjust] || '인버터', 6, 7, 5]]); sh.rowH[r] = 22; r += 2;
 
   for (const d of ductsOf(rec)) {
@@ -102,11 +102,11 @@ function recordSheet(S, rec, no, ctx, author, name) {
     }
     const hd = st({ b: 1, bg: LIGHT, bd: 1, al: 'c' });
     const n2 = st({ bd: 1, al: 'c', nf: '0.00', b: 1, sz: 11 }), n0 = st({ bd: 1, al: 'c', nf: '#,##0', b: 1, sz: 11 });
-    const heads = ['평균풍속(m/s)', '설계풍속(m/s)', '실측풍량(CMH)', '설계풍량(CMH)', '설계 대비(%)'];
+    const heads = ['설계풍량(CMH)', '실측풍량(CMH)', '설계풍속(m/s)', '실측풍속(m/s)', '설계 대비(%)'];
     heads.forEach((h, i) => sh.box(r, 1 + i * 2, r, 2 + i * 2, h, hd)); r++;
     const out = c.pct === null ? null : c.out;
     const pctStyle = st({ bd: 1, al: 'c', b: 1, sz: 12, nf: '0.0"%"', ...(out === null ? {} : out ? { bg: RED, color: 'FFFFFF' } : { bg: OKFILL, color: '1E6B2E' }) });
-    [[round(c.avgVel, 2), n2], [round(c.designVel, 2), n2], [c.flowCmh === null ? null : Math.round(c.flowCmh), n0], [dr.designCmh ?? null, n0], [round(c.pct, 1), pctStyle]]
+    [[dr.designCmh ?? null, n0], [c.flowCmh === null ? null : Math.round(c.flowCmh), n0], [round(c.designVel, 2), n2], [round(c.avgVel, 2), n2], [round(c.pct, 1), pctStyle]]
       .forEach(([v, s], i) => sh.box(r, 1 + i * 2, r, 2 + i * 2, v, s));
     sh.rowH[r] = 26; r += 2;
   }

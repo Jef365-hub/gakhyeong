@@ -115,14 +115,14 @@ function saveImages(items) { // items: [{blob, name}]
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }, i * 500));
-  toast(`이미지 ${items.length}장을 저장했습니다 (사진첩의 「다운로드」 앨범)`);
+  toast(`캡쳐 ${items.length}장을 저장했습니다 (사진첩의 「다운로드」 앨범)`);
 }
 // 저장할 구역 고르기: 1장(위쪽) / 2장(아래쪽) / 둘 다
 function pickCapture() {
   return new Promise((resolve) => {
     const ov = document.createElement('div');
     ov.className = 'overlay';
-    ov.innerHTML = `<div class="sheet"><b>이미지로 저장할 구역</b>
+    ov.innerHTML = `<div class="sheet"><b>데이터 캡쳐할 구역</b>
       <button class="btn" data-p="both">둘 다 (2장)</button>
       <button class="btn g" data-p="1">1장만 · 공조기 구역 ~ 설계 대비 %<br><small>대상·장비번호, 풍속 표, 풍량 결과</small></button>
       <button class="btn g" data-p="2">2장만 · 정압 측정결과 ~ 비고<br><small>정압, 덕트정압·전류·전압·회전수, 비고</small></button>
@@ -346,7 +346,7 @@ function cardHtml(r) {
     return `<div class="chip ${state(c)}"><small>${r.kind === 'fan' ? '' : d.pos}</small>${c.pct === null ? '-' : f1(c.pct) + '%'}</div>`;
   }).join('');
   return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${ds.map((d) => esc(posLabel(r.kind, d.pos))).join(' · ') || (r.kind === 'fan' ? '송풍기' : '위치 미선택')}</b>
-    <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || '세부위치 없음'} · ${size}</small></div>
+    <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || (r.kind === 'fan' ? '측정위치 없음' : '세부위치 없음')} · ${size}</small></div>
     <div class="chips">${chips}</div>
     <button type="button" class="cdel" data-del="${esc(r.id)}" aria-label="삭제">🗑</button></a>`;
 }
@@ -364,7 +364,7 @@ function renderEdit(rec) {
         <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
         <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
       <div class="f" style="margin-bottom:8px" id="posRow"><label>측정위치</label><div class="seg" id="pos"></div></div>
-      <div class="row"><div class="f"><label>세부위치</label><input data-k="location" value="${esc(rec.location)}"></div>
+      <div class="row"><div class="f"><label>${rec.kind === 'fan' ? '측정위치' : '세부위치'}</label><input data-k="location" value="${esc(rec.location)}"></div>
         <div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
       <div class="row">
         <div class="f"><label>가로(mm)</label><input data-n="w" inputmode="numeric" value="${num(rec.w)}"></div>
@@ -373,9 +373,9 @@ function renderEdit(rec) {
       <div id="grid"></div>
     </div>
     <div class="res" id="res">
-      <div>설계풍속<b id="dv">-</b></div><div>평균풍속<b id="av">-</b></div>
       <div class="in"><label>설계풍량 (CMH)</label><input data-n="designCmh" inputmode="decimal" autocomplete="off" value="${num(rec.designCmh)}"></div>
       <div>실측풍량<b id="q">-</b></div>
+      <div>설계풍속<b id="dv">-</b></div><div>실측풍속<b id="av">-</b></div>
       <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
     </div>
     <div class="hz" id="hz" hidden></div>
@@ -390,7 +390,7 @@ function renderEdit(rec) {
     <div class="sec photos" id="photos"></div>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
     <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
-    <div class="btns"><button class="btn g" id="shot">🖼 이미지로 저장 (사진첩)</button></div>
+    <div class="btns"><button class="btn g" id="shot">🖼 데이터 캡쳐 (사진첩)</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
     <div class="sv" id="sv"></div>`;
@@ -691,7 +691,7 @@ function renderEdit(rec) {
     const pair = (name, unit, d, e) => `<div class="mr"><span>${name} <small>${unit}</small></span>
       <input data-m="${d}" placeholder="설계" inputmode="decimal" autocomplete="off" value="${num(vals[d])}">
       <input data-m="${e}" placeholder="측정" inputmode="decimal" autocomplete="off" value="${num(vals[e])}"></div>`;
-    $('#mt').innerHTML = `<div class="mr"><span>덕트정압 <small>Pa</small></span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
+    $('#mt').innerHTML = `<div class="mr"><span>덕트정압(Pa)</span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
       pair('전류', 'A', 'ampD', 'ampM') + pair('전압', 'V', 'voltD', 'voltM') + pair('회전수', 'rpm', 'rpmD', 'rpmM');
     wireSigned($('#ductc'));
     $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => { store.setStatic(id, el.dataset.m, parseNum(el.value)); buildResult(); }));
