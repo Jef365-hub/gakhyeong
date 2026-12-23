@@ -4,6 +4,7 @@ import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
 import { renderSheetPng } from './capture.js';
 import { photoDb, processImage } from './photos.js';
+import { buildZip } from './zip.js';
 
 const store = createStore(localStorage);
 const app = document.getElementById('app');
@@ -46,6 +47,47 @@ async function exportFile(records, tag = '') {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast('다운로드 폴더에 저장했습니다. 카톡에서 파일로 보내세요');
+}
+
+// 현장 공유: 엑셀 + 명판 사진을 zip 한 개로 묶어 공유 창(카톡 등)으로 보낸다.
+// 묶는 데 시간이 걸려 공유 요청이 거부될 수 있으므로, 다 만든 뒤 「공유」 버튼을 한 번 더 눌러 보낸다.
+async function shareSite(site, records) {
+  if (!records.length) return toast('공유할 측정이 없습니다');
+  toast('묶는 중…');
+  const sf = (x) => String(x ?? '').trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+  let photos = [];
+  try { photos = await photoDb.byRecs(records.map((r) => r.id)); } catch { /* 사진 없이 진행 */ }
+  const ctx = { siteName, statics: store.staticRows(records) };
+  const entries = [{ name: `각형측정_${sf(site.name) || '현장'}.xlsx`, data: buildXlsx(records, store.getAuthor(), ctx) }];
+  const extraN = {};
+  photos.forEach((p) => {
+    const rec = store.get(p.recId);
+    if (!rec) return;
+    const n = p.slot === 'extra' ? (extraN[p.recId] = (extraN[p.recId] || 0) + 1) : 0;
+    entries.push({ name: `사진/${sf(rec.equipNo) || '장비번호없음'}/${photoName(rec, p, n)}`, data: p.blob });
+  });
+  const d = new Date(), q = (n) => String(n).padStart(2, '0');
+  const name = `${sf(site.name) || '현장'}_${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
+  const blob = await buildZip(entries);
+  const file = new File([blob], name, { type: 'application/zip' });
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
+    <button class="btn" data-a="share">📤 공유 (카톡 등)</button><button class="btn g" data-a="save">다운로드 폴더에 저장</button><button class="btn d" data-a="x">닫기</button></div>`;
+  ov.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b && e.target !== ov) return;
+    const a = b ? b.dataset.a : 'x';
+    if (a === 'share') {
+      if (!navigator.canShare?.({ files: [file] })) return toast('이 기기는 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
+      try { await navigator.share({ files: [file], title: name }); ov.remove(); }
+      catch (err) { if (err.name !== 'AbortError') toast('공유하지 못했습니다. 「다운로드 폴더에 저장」을 누르세요'); }
+      return;
+    }
+    if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
+    ov.remove();
+  });
+  document.body.appendChild(ov);
 }
 
 // 시트 전체를 이미지(PNG) 한 장으로 만들어 공유/저장
@@ -247,8 +289,7 @@ function renderHome() {
     <div class="btns"><button class="btn" id="addSiteBtn">+ 현장명 추가</button></div>
     <div class="sec" id="addRow" hidden><div class="row"><div class="f"><label>현장명 (40자까지)</label>
       <input id="siteInput" maxlength="40" autocomplete="off"></div>
-      <button class="btn" id="addSiteOk" style="flex:0 0 80px;align-self:flex-end">추가</button></div></div>
-    <div class="btns"><button class="btn g" id="expAll">엑셀 내보내기(전체)</button></div>`;
+      <button class="btn" id="addSiteOk" style="flex:0 0 80px;align-self:flex-end">추가</button></div></div>`;
   $('#author').addEventListener('input', (e) => store.setAuthor(e.target.value));
   const add = () => {
     const s = attempt(() => store.addSite($('#siteInput').value));
@@ -257,7 +298,6 @@ function renderHome() {
   $('#addSiteBtn').onclick = () => { $('#addRow').hidden = false; $('#siteInput').focus(); };
   $('#addSiteOk').onclick = add;
   $('#siteInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-  $('#expAll').onclick = () => exportFile(sites.flatMap((s) => store.list(s.id)));
 }
 
 // ---------- 현장 (장비별 묶음) ----------
@@ -279,7 +319,7 @@ function renderSite(site) {
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
-    <div class="btns"><button class="btn g" id="expSite">이 현장 엑셀 내보내기</button></div>
+    <div class="btns"><button class="btn" id="shareSite">📤 현장 공유 (엑셀+사진)</button></div>
     ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
@@ -296,7 +336,7 @@ function renderSite(site) {
   });
   $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu', filter !== 'all'); pendingNew = n.id; location.hash = '#/r/' + n.id; };
   wireBackup();
-  $('#expSite').onclick = () => exportFile(all, site.name);
+  $('#shareSite').onclick = () => shareSite(site, all);
   $('#renSite').onclick = () => {
     const n = prompt('새 현장명', site.name);
     if (n === null) return;
