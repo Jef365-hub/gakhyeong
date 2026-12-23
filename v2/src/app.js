@@ -304,7 +304,7 @@ function renderSite(site) {
     <div class="sec"><div class="seg">${chips.map(([k, l]) =>
       `<button type="button" class="opt ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div></div>
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
-    ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
+    ${groups.length ? groups.map((g) => g.items.map(cardHtml).join('')).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
     <div class="btns"><button class="btn" id="shareSite" style="text-align:center">📁 핸드폰에 저장하기</button></div>
     ${backupRow}
@@ -340,13 +340,15 @@ function renderSite(site) {
 
 function cardHtml(r) {
   const ds = ductsOf(r);
-  const size = r.w && r.h ? `${r.w}×${r.h}` : '크기 미입력';
+  // 두 번째 줄: 측정위치(공조기는 급기·환기 등 + 세부위치) · 용도 · 작업일자
+  const where = r.kind === 'fan' ? [r.location] : [ds.map((d) => posLabel(r.kind, d.pos)).join('·'), r.location];
+  const sub = [...where, r.zone, r.date].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc).join(' · ');
   const chips = ds.map((d) => {
     const c = calculate(d);
     return `<div class="chip ${state(c)}"><small>${r.kind === 'fan' ? '' : d.pos}</small>${c.pct === null ? '-' : f1(c.pct) + '%'}</div>`;
   }).join('');
-  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${ds.map((d) => esc(posLabel(r.kind, d.pos))).join(' · ') || (r.kind === 'fan' ? '송풍기' : '위치 미선택')}</b>
-    <small>${KINDS[r.kind]} · ${esc(r.date)} · ${esc(r.location) || (r.kind === 'fan' ? '측정위치 없음' : '세부위치 없음')} · ${size}</small></div>
+  return `<a class="card" href="#/r/${esc(r.id)}"><div><b>${esc(String(r.equipNo ?? '').trim()) || '장비번호 없음'}</b>
+    <small>${sub}</small></div>
     <div class="chips">${chips}</div>
     <button type="button" class="cdel" data-del="${esc(r.id)}" aria-label="삭제">🗑</button></a>`;
 }
@@ -362,10 +364,10 @@ function renderEdit(rec) {
         `<button type="button" class="opt ${rec.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px">
         <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
-        <div class="f"><label>작성일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
+        <div class="f"><label>작업일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
       <div class="f" style="margin-bottom:8px" id="posRow"><label>측정위치</label><div class="seg" id="pos"></div></div>
       <div class="row"><div class="f"><label>${rec.kind === 'fan' ? '측정위치' : '세부위치'}</label><input data-k="location" value="${esc(rec.location)}"></div>
-        <div class="f"><label>공조지역</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
+        <div class="f"><label>용도</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
       <div class="row">
         <div class="f"><label>가로(mm)</label><input data-n="w" inputmode="numeric" value="${num(rec.w)}"></div>
         <div class="f"><label>세로(mm)</label><input data-n="h" inputmode="numeric" value="${num(rec.h)}"></div></div>

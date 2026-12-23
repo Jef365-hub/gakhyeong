@@ -60,8 +60,8 @@ export function renderSheetPng(data, part = 1) {
 
   if (part === 1) {
   // ---- 기본 정보 ----
-  const info = [['대상', data.kindLabel], ['장비번호', data.equipNo || '-'], ['측정위치', data.posLabel || '-'], ['작성일자', data.date || '-'],
-    ['세부위치', data.location || '-'], ['공조지역', data.zone || '-'], ['가로(mm)', data.w ?? '-'], ['세로(mm)', data.h ?? '-']];
+  const info = [['대상', data.kindLabel], ['장비번호', data.equipNo || '-'], ['측정위치', data.posLabel || '-'], ['작업일자', data.date || '-'],
+    ['세부위치', data.location || '-'], ['용도', data.zone || '-'], ['가로(mm)', data.w ?? '-'], ['세로(mm)', data.h ?? '-']];
   const cw = (W - PAD * 2) / 2;
   info.forEach(([k, v], i) => {
     const x = PAD + (i % 2) * cw, yy = y + Math.floor(i / 2) * 28;

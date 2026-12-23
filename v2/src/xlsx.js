@@ -81,7 +81,7 @@ function recordSheet(S, rec, no, ctx, author, name) {
   const kv = (rr, items) => items.forEach(([l, v, c1, c2, lc]) => { sh.set(rr, lc, l, lab); sh.box(rr, c1, rr, c2, v, val); });
   kv(r, [['현장명', ctx.siteName(rec.siteId), 2, 4, 1], ['작성자', author, 6, 7, 5], ['측정일', rec.date, 9, 10, 8]]); sh.rowH[r] = 22; r++;
   kv(r, [['대상', KINDS[rec.kind] ?? '', 2, 4, 1], ['장비번호', rec.equipNo, 6, 7, 5], [rec.kind === 'fan' ? '측정위치' : '세부위치', rec.location, 9, 10, 8]]); sh.rowH[r] = 22; r++;
-  kv(r, [['공조지역', rec.zone, 2, 4, 1], ['풍량 조절', ADJ[rec.adjust] || '인버터', 6, 7, 5]]); sh.rowH[r] = 22; r += 2;
+  kv(r, [['용도', rec.zone, 2, 4, 1], ['풍량 조절', ADJ[rec.adjust] || '인버터', 6, 7, 5]]); sh.rowH[r] = 22; r += 2;
 
   for (const d of ductsOf(rec)) {
     const dr = { ...rec, ...d };
@@ -158,7 +158,7 @@ export async function buildXlsx(records, author, ctx) {
   sum.box(1, 1, 1, SC, `${site} 각형덕트 풍량 측정 요약`, S.get({ b: 1, sz: 16, color: 'FFFFFF', bg: BLUE, al: 'c' })); sum.rowH[1] = 30;
   sum.box(2, 1, 2, SC, `작성자 ${author || '-'}   ·   측정 ${records.length}건`, S.get({ sz: 10, color: '555555', al: 'r' }));
   const hd = S.get({ b: 1, bg: LIGHT, bd: 1, al: 'c', wrap: 1 });
-  ['번호', '대상', '장비번호', '측정위치', '세부위치', '공조지역', '가로(mm)', '세로(mm)', '설계풍량(CMH)', '측정점수', '평균풍속(m/s)', '실측풍량(CMH)', '설계대비(%)', '비고']
+  ['번호', '대상', '장비번호', '측정위치', '세부위치', '용도', '가로(mm)', '세로(mm)', '설계풍량(CMH)', '측정점수', '평균풍속(m/s)', '실측풍량(CMH)', '설계대비(%)', '비고']
     .forEach((h, i) => sum.set(3, 1 + i, h, hd));
   sum.rowH[3] = 32; sum.freeze = 3;
   let row = 4, no = 0;
