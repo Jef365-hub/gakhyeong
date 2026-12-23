@@ -81,8 +81,8 @@ async function shareSite(site, records) {
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
     <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
-    <button class="btn" data-a="kakao" style="text-align:center">💬 카톡으로 보내기</button>
-    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 다운로드</button><button class="btn d" data-a="x">닫기</button></div>`;
+    <button class="btn" data-a="kakao" style="text-align:center">💬 카톡으로 내보내기</button>
+    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 핸드폰에 저장하기</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', (e) => {
     const bt = e.target.closest('button');
     if (!bt && e.target !== ov) return;
@@ -329,7 +329,7 @@ function renderSite(site) {
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
-    <div class="btns"><button class="btn" id="shareSite">💬 카톡으로 보내기</button></div>
+    <div class="btns"><button class="btn" id="shareSite" style="text-align:center">📤 파일 내보내기</button></div>
     ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
