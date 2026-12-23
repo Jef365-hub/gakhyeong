@@ -1,4 +1,4 @@
-import { markings, calculate, parseSigned, parseNum, estimates, prevCell, visibleValues, nextCell } from './calc.js';
+import { markings, calculate, parseSigned, parseNum, estimates, prevCell, ZW, stripZw, visibleValues, nextCell } from './calc.js';
 import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, PHOTO_SLOTS, photoFileName, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
@@ -516,35 +516,52 @@ function renderEdit(rec) {
     let t = '<table class="g"><tr><th></th>' + mw.positions.map((p, i) => `<th>${i + 1}<br>${p}</th>`).join('') + '</tr>';
     visibleValues(r).forEach((row, ri) => {
       t += `<tr><td class="h">${'ABCDEFGH'[ri]}<br>${mh.positions[ri]}</td>` +
-        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="${v < 0 ? 'neg' : ''}" value="${num(v)}"></td>`).join('') + '</tr>';
+        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="${v < 0 ? 'neg' : ''}" value="${ZW}${num(v)}"></td>`).join('') + '</tr>';
     });
     $('#grid').innerHTML = '<div class="gtool"><button type="button" id="gneg">± 선택한 칸 부호 바꾸기 (와류 시 −)</button></div>' + t + '</table>';
     let last = null;
     $('#gneg').addEventListener('mousedown', (e) => e.preventDefault());
     $('#gneg').onclick = () => {
       if (!last) return toast('먼저 풍속 칸을 누르세요');
-      const x = last.value.trim();
-      last.value = x.startsWith('-') ? x.slice(1) : '-' + x;
+      const x = stripZw(last.value).trim();
+      last.value = ZW + (x.startsWith('-') ? x.slice(1) : '-' + x);
       last.dispatchEvent(new Event('input', { bubbles: true }));
       last.focus();
     };
+    const cellAt = (r, c) => $('#grid').querySelector(`input[data-r="${r}"][data-c="${c}"]`);
+    // 위 칸으로 올라가고 커서를 맨 끝에 둔다(백스페이스로 한 글자씩 고칠 수 있게)
+    const goUp = (el) => {
+      const vv = visibleValues(cur());
+      const pv = prevCell(+el.dataset.r, +el.dataset.c, vv.length);
+      const t = pv && cellAt(pv[0], pv[1]);
+      if (!t) return;
+      t.focus();
+      const n = t.value.length;
+      t.setSelectionRange(n, n);
+    };
     $('#grid').querySelectorAll('input').forEach((el) => {
+      let was = stripZw(el.value), pendingUp = false;
+      // 백스페이스: 평소에는 한 글자씩 지우고, 칸이 비어 있을 때만 위 칸으로 올라간다
+      el.addEventListener('beforeinput', (e) => {
+        was = stripZw(el.value);
+        if (e.inputType === 'deleteContentBackward' && was === '') {
+          if (e.cancelable) { e.preventDefault(); goUp(el); } else pendingUp = true;
+        }
+      });
       el.addEventListener('input', () => {
+        const txt = stripZw(el.value);
+        if (!el.value.startsWith(ZW)) { // 안 보이는 글자가 지워졌거나 덮어써졌다 → 되돌려 놓는다
+          if (pendingUp && txt === '') goUp(el);
+          el.value = ZW + txt;
+          const n = el.value.length;
+          el.setSelectionRange(n, n);
+        }
+        pendingUp = false; was = txt;
         const v = cur().values.map((row) => row.slice());
-        v[+el.dataset.r][+el.dataset.c] = parseSigned(el.value);
+        v[+el.dataset.r][+el.dataset.c] = parseSigned(txt);
         el.classList.toggle('neg', v[+el.dataset.r][+el.dataset.c] < 0);
         store.update(id, { values: v });
         buildResult();
-      });
-      // 백스페이스: 이 칸의 수치를 한 번에 지우고 앞 칸으로 이동(안드로이드 키보드는 beforeinput으로 받는다)
-      el.addEventListener('beforeinput', (e) => {
-        if (e.inputType !== 'deleteContentBackward') return;
-        e.preventDefault();
-        el.value = '';
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        const vv = visibleValues(cur());
-        const pv = prevCell(+el.dataset.r, +el.dataset.c, vv.length);
-        if (pv) $('#grid').querySelector(`input[data-r="${pv[0]}"][data-c="${pv[1]}"]`)?.focus();
       });
       el.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.keyCode !== 13) return;

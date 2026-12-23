@@ -100,3 +100,8 @@ export function estimates(flowCmh, designCmh, vals = {}, full = 60) {
   const pick = (v, f, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * f * d) / d : null);
   return { hz, ratio: Math.round(q * 1000) / 1000, rpm: pick(vals.rpmM, q, 1), volt: pick(vals.voltM, q, 1), amp: pick(vals.ampM, q * q, 10), duct: pick(vals.duct, q * q, 10) };
 }
+
+// 풍속 칸 앞에 눈에 안 보이는 글자(ZW)를 하나 넣어 둔다. 폰 키보드는 빈 칸에서 백스페이스를 눌러도
+// 이벤트를 안 보내는 경우가 많은데, 이 글자 덕분에 "빈 칸에서 백스페이스"를 감지할 수 있다.
+export const ZW = '\u200B';
+export const stripZw = (s) => String(s ?? '').split(ZW).join('');
