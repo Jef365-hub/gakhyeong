@@ -373,7 +373,7 @@ function renderEdit(rec) {
       <div id="grid"></div>
     </div>
     <div class="res" id="res">
-      <div class="in"><label>설계풍량 (CMH)</label><input data-n="designCmh" inputmode="decimal" autocomplete="off" value="${num(rec.designCmh)}"></div>
+      <div class="in"><label>설계풍량 (CMH) <button type="button" class="lnk" id="cmm">CMM→CMH</button></label><input data-n="designCmh" inputmode="decimal" autocomplete="off" value="${num(rec.designCmh)}"></div>
       <div>실측풍량<b id="q">-</b></div>
       <div>설계풍속<b id="dv">-</b></div><div>실측풍속<b id="av">-</b></div>
       <div class="pct" id="pct">설계 대비<b id="pv">-</b><span id="pt"></span></div>
@@ -408,6 +408,17 @@ function renderEdit(rec) {
     if (el.dataset.n !== 'designCmh') buildSize();
     buildResult();
   }));
+  $('#cmm').onclick = () => { // 설계가 CMM으로 적혀 있을 때: 값을 받아 ×60 하여 CMH로 넣는다
+    const t = prompt('설계풍량이 CMM이면 그 값을 적으세요.\n×60 하여 CMH로 입력합니다.');
+    if (t === null) return;
+    const n = parseNum(t);
+    if (n === null || n <= 0) return toast('숫자를 적어 주세요');
+    const cmh = Math.round(n * 60 * 10) / 10;
+    store.update(id, { designCmh: cmh });
+    app.querySelector('[data-n=designCmh]').value = String(cmh);
+    buildResult(); histSched();
+    toast(`${n} CMM = ${cmh} CMH`);
+  };
   $('#dup').onclick = () => { const n = store.duplicate(id); location.hash = '#/r/' + n.id; toast('복제했습니다'); };
   $('#undo').onclick = () => histGo(-1);
   $('#redo').onclick = () => histGo(1);
