@@ -97,7 +97,7 @@ async function shareSite(site, records) {
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
     <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
     <button class="btn" data-a="kakao" style="display:flex;align-items:center;justify-content:center;gap:8px"><img src="icons/kakaotalk.png" alt="" width="24" height="24" style="border-radius:6px">카톡으로 내보내기</button>
-    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 핸드폰에 저장하기</button><button class="btn d" data-a="x">닫기</button></div>`;
+    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><a class="btn" id="myOpen" href="intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.sec.android.app.myfiles;end" style="display:none;text-align:center;text-decoration:none">📂 내 파일 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 핸드폰에 저장하기</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', async (e) => {
     const bt = e.target.closest('button');
     if (!bt && e.target !== ov) return;
@@ -111,7 +111,12 @@ async function shareSite(site, records) {
       const kk = ov.querySelector('#kkOpen'); kk.hidden = false; kk.style.display = 'block';
       return;
     }
-    if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
+    if (a === 'save') {
+      downloadBlob(file, name);
+      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 아래 「내 파일 열기」를 누른 뒤<br>방금 받은 zip을 길게 눌러 → 공유 → 카카오톡을 고르세요.<br>(안 열리면 내 파일 앱 → 다운로드 폴더)';
+      ov.querySelector('#myOpen').style.display = 'block';
+      return;
+    }
     ov.remove();
   });
   document.body.appendChild(ov);
