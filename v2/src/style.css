@@ -135,3 +135,6 @@ table.g input.neg{color:#c00;font-weight:700}
 .hbtn{display:flex;gap:4px}.hbtn button{color:#fff;background:rgba(255,255,255,.18);border:0;border-radius:8px;font-size:20px;line-height:1;padding:4px 10px;font-weight:700}.hbtn button:disabled{opacity:.35}
 .pname{flex:1;min-width:0;border:0;border-bottom:1px solid #bbb;font-size:14px;font-weight:700;padding:4px 0;font-family:inherit;background:transparent}
 .pname:focus{outline:none;border-bottom:2px solid #1d4e89}
+.fact{min-height:36px;box-sizing:border-box}
+.si input[data-m=fanD]{flex:1;min-height:36px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:6px;background:#fff;font-size:14px;font-weight:700;padding:6px 2px}
+.si input[data-m=fanD]:focus{border:2px solid #1d4e89}
