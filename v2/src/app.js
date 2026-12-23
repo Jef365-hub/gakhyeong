@@ -76,7 +76,8 @@ async function shareSite(site, records) {
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
     <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
-    <button class="btn" data-a="kakao">💬 카톡으로 보내기</button><button class="btn g" data-a="save">다운로드 폴더에 저장만 하기</button><button class="btn d" data-a="x">닫기</button></div>`;
+    <button class="btn" data-a="kakao">💬 카톡으로 보내기</button>
+    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><button class="btn g" data-a="save">다운로드 폴더에 저장만 하기</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', (e) => {
     const bt = e.target.closest('button');
     if (!bt && e.target !== ov) return;
@@ -85,7 +86,7 @@ async function shareSite(site, records) {
       // 웹앱은 카톡 대화창에 파일을 직접 넣을 수 없다 → 파일을 저장하고 카카오톡을 열어, 나와의 채팅에서 고르게 한다
       downloadBlob(file, name);
       ov.querySelector('#shMsg').innerHTML = '저장했습니다. 카카오톡이 열리면<br>① 나와의 채팅 → ② + → ③ 파일 → ④ 내 파일 → 다운로드에서<br>방금 저장한 zip을 고르세요.';
-      setTimeout(() => { location.href = 'intent://#Intent;package=com.kakao.talk;end'; }, 1500);
+      const kk = ov.querySelector('#kkOpen'); kk.hidden = false; kk.style.display = 'block';
       return;
     }
     if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
