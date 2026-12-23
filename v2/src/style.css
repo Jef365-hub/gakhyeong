@@ -138,3 +138,11 @@ table.g input.neg{color:#c00;font-weight:700}
 .fact{min-height:36px;box-sizing:border-box}
 .si input[data-m=fanD]{flex:1;min-height:36px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:6px;background:#fff;font-size:14px;font-weight:700;padding:6px 2px}
 .si input[data-m=fanD]:focus{border:2px solid #1d4e89}
+
+.mt .mm{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.mt .mc{background:#fff;border-radius:10px;padding:6px 4px;text-align:center;min-width:0}
+.mt .mc>b{display:block;font-size:12px;color:#334;margin-bottom:4px}
+.mt .mc small{font-weight:400;color:#889}
+.mt .mp{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.mt .mp label{font-size:10px;color:#667}
+.mt .mp input{flex:none;width:100%;box-sizing:border-box;padding:8px 0;font-size:13px;font-weight:700}

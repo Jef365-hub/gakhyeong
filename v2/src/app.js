@@ -701,11 +701,13 @@ function renderEdit(rec) {
     wireSigned($('#st'));
     // 덕트정압(부호 있음) + 전류·전압·회전수(설계/측정)
     const m = Object.fromEntries(MOTOR_ITEMS.map(([k, l, u]) => [k, [l, u]]));
-    const pair = (name, unit, d, e) => `<div class="mr"><span>${name} <small>${unit}</small></span>
-      <input data-m="${d}" placeholder="설계" inputmode="decimal" autocomplete="off" value="${num(vals[d])}">
-      <input data-m="${e}" placeholder="측정" inputmode="decimal" autocomplete="off" value="${num(vals[e])}"></div>`;
+    // 전류·전압·회전수: 정압 표처럼 한 줄에 세 칸, 각 칸 아래에 설계/측정
+    const pair = (name, unit, d, e) => `<div class="mc"><b>${name} <small>${unit}</small></b>
+      <div class="mp"><label>설계</label><label>측정</label>
+      <input data-m="${d}" inputmode="decimal" autocomplete="off" value="${num(vals[d])}">
+      <input data-m="${e}" inputmode="decimal" autocomplete="off" value="${num(vals[e])}"></div></div>`;
     $('#mt').innerHTML = `<div class="mr"><span>덕트정압(Pa)</span><div class="duct" id="ductc">${signedCell('duct', '', '+', vals.duct)}</div></div>` +
-      pair('전류', 'A', 'ampD', 'ampM') + pair('전압', 'V', 'voltD', 'voltM') + pair('회전수', 'rpm', 'rpmD', 'rpmM');
+      `<div class="mm">${pair('전류', 'A', 'ampD', 'ampM')}${pair('전압', 'V', 'voltD', 'voltM')}${pair('회전수', 'rpm', 'rpmD', 'rpmM')}</div>`;
     wireSigned($('#ductc'));
     $('#mt').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => { store.setStatic(id, el.dataset.m, parseNum(el.value)); buildResult(); }));
     buildSums();
