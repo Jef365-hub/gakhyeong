@@ -365,8 +365,8 @@ function renderEdit(rec) {
       <div class="row" style="margin-top:8px">
         <div class="f"><label>장비번호</label><input data-k="equipNo" autocomplete="off" value="${esc(rec.equipNo)}"></div>
         <div class="f"><label>작업일자</label><input type="date" data-k="date" value="${esc(rec.date)}"></div></div>
-      <div class="f" style="margin-bottom:8px" id="posRow"><label>측정위치</label><div class="seg" id="pos"></div></div>
-      <div class="row"><div class="f"><label>${rec.kind === 'fan' ? '측정위치' : '세부위치'}</label><input data-k="location" value="${esc(rec.location)}"></div>
+      <div class="f" style="margin-bottom:8px" id="posRow"><div class="seg" id="pos"></div></div>
+      <div class="row"><div class="f"><label>측정위치</label><input data-k="location" value="${esc(rec.location)}"></div>
         <div class="f"><label>용도</label><input data-k="zone" value="${esc(rec.zone)}"></div></div>
       <div class="row">
         <div class="f"><label>가로(mm)</label><input data-n="w" inputmode="numeric" value="${num(rec.w)}"></div>
@@ -392,7 +392,7 @@ function renderEdit(rec) {
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="sec photos" id="photos"></div>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-    <div class="btns"><button class="btn g" id="savePhotos" disabled>사진첩에 사진 저장</button><button class="btn g" id="shot">데이터 캡쳐</button></div>
+    <div class="btns"><button class="btn g" id="savePhotos" disabled>사진첩에 저장</button><button class="btn g" id="shot">데이터 캡쳐</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
     <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>`;
 
