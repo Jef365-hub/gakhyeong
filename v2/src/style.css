@@ -130,3 +130,8 @@ table.g input.neg{color:#c00;font-weight:700}
 .pbig{width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:#000}
 .gauto{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:#1d4e89}
 .gauto input{width:20px;height:20px}
+
+.fact{display:flex;align-items:center;justify-content:center;flex:1;font-size:14px;color:#1d4e89;background:#eef4fb;border-radius:6px;padding:6px 0}
+.hbtn{display:flex;gap:4px}.hbtn button{color:#fff;background:rgba(255,255,255,.18);border:0;border-radius:8px;font-size:20px;line-height:1;padding:4px 10px;font-weight:700}.hbtn button:disabled{opacity:.35}
+.pname{flex:1;min-width:0;border:0;border-bottom:1px solid #bbb;font-size:14px;font-weight:700;padding:4px 0;font-family:inherit;background:transparent}
+.pname:focus{outline:none;border-bottom:2px solid #1d4e89}

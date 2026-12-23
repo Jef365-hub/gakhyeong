@@ -94,11 +94,13 @@ function captureData(r) {
     result: { designVel: c.designVel, avgVel: c.avgVel, designCmh: r.designCmh, flowCmh: c.flowCmh, pct: c.pct, state: state(c), filled: c.filled, total: c.total,
       text: c.pct === null ? '값을 입력하세요' : c.out ? '기준(±10%) 벗어남' : '정상 범위' },
     statics: {
-      title: r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)',
-      items: STATIC_ITEMS[r.kind].map(([k, label]) => ({ label, value: v[k] })),
+      title: r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '정압측정(Pa)',
+      items: r.kind === 'fan'
+        ? [{ label: '설계', value: v.fanD }, { label: '실측', value: dif('fanOut', 'fanIn') }, { label: '흡입', value: v.fanIn }, { label: '토출', value: v.fanOut }]
+        : STATIC_ITEMS[r.kind].map(([k, label]) => ({ label, value: v[k] })),
       sums: r.kind === 'ahu'
         ? [{ label: 'RF 합산', value: dif('rfOut', 'rfIn') }, { label: '필터 차압', value: ab(dif('filtBefore', 'filtAfter')) }, { label: 'SF 합산', value: dif('sfOut', 'sfIn') }]
-        : [{ label: '흡입·토출 합산', value: dif('fanOut', 'fanIn') }],
+        : [],
     },
     duct: v.duct,
     motor: [['전류 (A)', 'ampD', 'ampM'], ['전압 (V)', 'voltD', 'voltM'], ['회전수 (rpm)', 'rpmD', 'rpmM']].map(([label, d, m]) => ({ label, design: v[d], measure: v[m] })),
@@ -195,43 +197,41 @@ function pickSite(excludeId) {
   });
 }
 
-// 저장 전 변경 관리: 입력은 자동 보관되지만, 시트를 나갈 때 "저장 / 변경 버리기"를 묻는다.
-// 시트를 연 시점(또는 마지막 「저장」 시점)의 상태를 draft.snap에 기억해 둔다(앱이 꺼져도 남도록 localStorage).
-const DRAFT_KEY = 'gak-sheet-v2-draft';
-let draft = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY)); return d && d.id && d.snap ? d : null; } catch { return null; } })();
-const setDraft = (d) => { draft = d; try { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); } catch { /* 저장 공간 부족이면 무시 */ } };
-let pendingNew = null; // 방금 만든(새 측정·복제) 기록 id
-const isDirty = () => !!draft && !!store.get(draft.id) && store.snapshotRecord(draft.id) !== draft.snap;
-function updateSv() {
-  const el = document.getElementById('sv');
-  if (!el || !draft) return;
-  const d = isDirty();
-  el.className = 'sv' + (d ? ' dirty' : '');
-  el.textContent = d ? '● 저장 전 변경이 있습니다 (입력은 자동 보관 중, 나갈 때 저장 여부를 묻습니다)' : '✓ 저장됨';
+// 자동 저장 + 되돌리기/다시하기: 입력은 바로 저장된다. 시트를 연 뒤의 변경을 단계별로 기억해 ↶ ↷ 로 오간다.
+// 입력을 잠깐 멈추면 한 단계로 묶는다(글자 하나씩이 아니라 칸 단위로 되돌려진다). 시트를 나가면 단계 기록은 비운다.
+const hist = { id: null, stack: [], idx: -1, timer: 0 };
+const HIST_MAX = 60;
+function histStart(id) {
+  if (hist.id === id) return;
+  clearTimeout(hist.timer);
+  hist.id = id; hist.stack = [store.snapshotRecord(id)]; hist.idx = 0;
 }
-function leavePrompt() {
-  if (document.getElementById('leaveOv') || !draft) return;
-  const d = draft, r = store.get(d.id);
-  const name = `${r.equipNo || '장비번호 없음'} ${ductsOf(r).map((x) => posLabel(r.kind, x.pos)).join('·')}`.trim();
-  const ov = document.createElement('div');
-  ov.className = 'overlay'; ov.id = 'leaveOv';
-  ov.innerHTML = `<div class="sheet"><b>저장 안 한 변경이 있습니다</b><small>${esc(name)} — ${d.isNew ? '새로 만든 측정입니다.' : '입력은 자동 보관되어 있습니다.'} 저장하면 그대로 두고, 버리면 ${d.isNew ? '이 새 측정을 지웁니다' : '연 시점의 값으로 돌아갑니다'}.</small>
-    <button class="btn" data-a="save">저장하고 나가기</button>
-    <button class="btn d" data-a="discard">${d.isNew ? '이 새 측정 삭제' : '변경 버리기'}</button>
-    <button class="btn g" data-a="stay">계속 편집</button></div>`;
-  ov.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    ov.remove();
-    if (b.dataset.a === 'stay') { location.hash = '#/r/' + d.id; return; }
-    if (b.dataset.a === 'discard') {
-      if (d.isNew) { photoCleanup(r); store.remove(d.id); } else store.restoreRecord(d.id, d.snap);
-      toast(d.isNew ? '새 측정을 삭제했습니다' : '변경을 버렸습니다');
-    } else toast('저장했습니다');
-    setDraft(null);
-    route();
-  });
-  document.body.appendChild(ov);
+function histEnd() { clearTimeout(hist.timer); hist.id = null; hist.stack = []; hist.idx = -1; }
+function histBtns() {
+  const u = document.getElementById('undo'), rd = document.getElementById('redo');
+  if (u) u.disabled = hist.idx <= 0;
+  if (rd) rd.disabled = hist.idx >= hist.stack.length - 1;
+}
+function histPush() {
+  clearTimeout(hist.timer);
+  if (!hist.id || !store.get(hist.id)) return;
+  const s = store.snapshotRecord(hist.id);
+  if (s === hist.stack[hist.idx]) { histBtns(); return; }
+  hist.stack.length = hist.idx + 1;
+  hist.stack.push(s);
+  if (hist.stack.length > HIST_MAX) hist.stack.shift();
+  hist.idx = hist.stack.length - 1;
+  histBtns();
+}
+const histSched = () => { if (!hist.id) return; clearTimeout(hist.timer); hist.timer = setTimeout(histPush, 600); };
+function histGo(d) {
+  histPush(); // 아직 묶지 못한 입력이 있으면 먼저 한 단계로 만든다
+  const n = hist.idx + d;
+  if (n < 0 || n >= hist.stack.length) return;
+  hist.idx = n;
+  store.restoreRecord(hist.id, hist.stack[n]);
+  renderEdit(store.get(hist.id));
+  toast(d < 0 ? '되돌렸습니다' : '다시 적용했습니다');
 }
 
 // 저장 지점: 직접 저장 + 삭제 직전 자동 저장
@@ -321,7 +321,7 @@ function renderSite(site) {
     renderSite(site);
     toast('삭제했습니다');
   });
-  $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu', filter !== 'all'); pendingNew = n.id; location.hash = '#/r/' + n.id; };
+  $('#newRec').onclick = () => { const n = store.create(site.id, filter === 'fan' ? 'fan' : 'ahu', filter !== 'all'); location.hash = '#/r/' + n.id; };
   wireBackup();
   $('#shareSite').onclick = () => shareSite(site, all);
   $('#renSite').onclick = () => {
@@ -356,7 +356,7 @@ function renderEdit(rec) {
   const id = rec.id;
   const cur = () => store.get(id);
   app.innerHTML = `
-    <div class="top"><a href="#/s/${esc(rec.siteId)}">◂ ${esc(siteName(rec.siteId))}</a><span>각형 풍량 측정</span><span style="width:20px"></span></div>
+    <div class="top"><a href="#/s/${esc(rec.siteId)}">◂ ${esc(siteName(rec.siteId))}</a><span>각형 풍량 측정</span><span class="hbtn"><button type="button" id="undo" title="되돌리기">↶</button><button type="button" id="redo" title="다시하기">↷</button></span></div>
     <div class="sec">
       <div class="seg" id="kind">${Object.entries(KINDS).filter(([k]) => !rec.kindLocked || k === rec.kind).map(([k, l]) =>
         `<button type="button" class="opt ${rec.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`).join('')}</div>
@@ -389,11 +389,9 @@ function renderEdit(rec) {
       <textarea data-k="note" rows="2">${esc(rec.note)}</textarea></div></div></div>
     <div class="sec photos" id="photos"></div>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-    <div class="btns"><button class="btn" id="commit">✓ 저장</button><button class="btn g" id="revert">↩ 변경 취소</button></div>
     <div class="btns"><button class="btn g" id="shot">🖼 데이터 캡쳐 (사진첩)</button></div>
     <div class="btns"><button class="btn g" id="dup">복제</button><button class="btn g" id="mv">이동</button><button class="btn" id="exp">엑셀 내보내기</button></div>
-    <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>
-    <div class="sv" id="sv"></div>`;
+    <div class="btns"><button class="btn d" id="del">이 기록 삭제</button></div>`;
 
   app.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => {
     if (cur().kind === b.dataset.kind) return;
@@ -410,27 +408,19 @@ function renderEdit(rec) {
     if (el.dataset.n !== 'designCmh') buildSize();
     buildResult();
   }));
-  $('#dup').onclick = () => { const n = store.duplicate(id); setDraft(null); pendingNew = n.id; location.hash = '#/r/' + n.id; toast('복제했습니다'); };
-  $('#commit').onclick = () => { setDraft({ ...draft, snap: store.snapshotRecord(id), isNew: false }); updateSv(); toast('저장했습니다'); };
-  $('#revert').onclick = () => {
-    if (!isDirty()) return toast('바뀐 내용이 없습니다');
-    if (!confirm('이 시트를 처음 열었을 때(또는 마지막 저장) 상태로 되돌릴까요?')) return;
-    store.restoreRecord(id, draft.snap);
-    renderEdit(cur());
-    toast('변경을 취소했습니다');
-  };
+  $('#dup').onclick = () => { const n = store.duplicate(id); location.hash = '#/r/' + n.id; toast('복제했습니다'); };
+  $('#undo').onclick = () => histGo(-1);
+  $('#redo').onclick = () => histGo(1);
   $('#mv').onclick = async () => {
     const to = await pickSite(cur().siteId);
     if (!to) return;
     attempt(() => store.moveRecord(id, to));
-    setDraft(null);
     toast(`'${siteName(to)}' 현장으로 이동했습니다`);
     location.hash = '#/s/' + to;
   };
   $('#del').onclick = () => {
     if (!confirm('이 기록을 삭제할까요?')) return;
     const sid = cur().siteId;
-    setDraft(null);
     photoCleanup(cur());
     store.remove(id);
     location.replace('#/s/' + sid);
@@ -476,7 +466,7 @@ function renderEdit(rec) {
         <div class="pinfo"><b>${esc(label)}</b><small>${p ? (p.saved ? '촬영됨 · 사진첩 저장함' : '촬영됨') : '아직 찍지 않았습니다'}</small></div>
         <button type="button" class="btn ${p ? 'g' : ''} pbtn" data-shoot="${k}" data-label="${esc(label)}">${p ? '다시 찍기' : '📷 촬영'}</button></div>`; }).join('')}
       <div class="grp2">추가 사진 <span>${extras.length}장</span></div>
-      ${extras.map((p, i) => `<div class="prow">${thumb(p)}<div class="pinfo"><b>${esc(p.label)}</b><small>${p.saved ? '사진첩 저장함' : '촬영됨'}</small></div>
+      ${extras.map((p, i) => `<div class="prow">${thumb(p)}<div class="pinfo"><input class="pname" data-pn="${p.id}" maxlength="30" placeholder="사진 이름 (예: 필터 사양)" value="${esc(p.label)}"><small>${p.saved ? '사진첩 저장함' : '촬영됨'}</small></div>
         <button type="button" class="btn g pbtn" data-view="${p.id}" data-n="${i + 1}">보기</button></div>`).join('')}
       <button type="button" class="btn g" id="addPhoto">＋ 추가 사진 찍기</button>
       <button type="button" class="btn g" id="savePhotos" ${list.length ? '' : 'disabled'}>이 장비 사진 모두 사진첩에 저장 (${list.length}장)</button>
@@ -490,11 +480,11 @@ function renderEdit(rec) {
       if (bySlot(b.dataset.shoot) && !confirm(`'${b.dataset.label}' 사진을 다시 찍으면 기존 사진이 바뀝니다. 계속할까요?`)) return;
       pending = { slot: b.dataset.shoot, label: b.dataset.label }; $('#photoIn').click();
     });
-    $('#addPhoto').onclick = () => {
-      const name = (prompt('추가 사진 이름 (예: 필터 사양, 인버터 명판)') || '').trim();
-      if (!name) return;
-      pending = { slot: 'extra', label: name.slice(0, 30) }; $('#photoIn').click();
-    };
+    // 먼저 찍고, 이름은 사진 옆 입력칸에 적는다(찍기 전에 팝업으로 묻지 않는다)
+    $('#addPhoto').onclick = () => { pending = { slot: 'extra', label: '' }; $('#photoIn').click(); };
+    box.querySelectorAll('[data-pn]').forEach((el) => el.addEventListener('change', async () => {
+      try { await photoDb.setLabel(el.dataset.pn, el.value.trim().slice(0, 30)); toast('이름을 저장했습니다'); } catch (err) { toast(err.message || '이름을 저장하지 못했습니다'); }
+    }));
     $('#savePhotos').onclick = async () => {
       let n = 0;
       for (const p of list) { const ex = p.slot === 'extra' || !slots.some(([k]) => k === p.slot); setTimeout(() => downloadBlob(p.blob, photoName(r, p, ex ? ++n : 0)), 0); await new Promise((x) => setTimeout(x, 450)); }
@@ -516,7 +506,7 @@ function renderEdit(rec) {
       const old = slot.slot === 'extra' ? [] : (await photoDb.byRecs(photoGroup(r).map((x) => x.id))).filter((p) => p.slot === slot.slot);
       await photoDb.add({ recId: id, slot: slot.slot, label: slot.label, ...img });
       for (const o of old) await photoDb.remove(o.id);
-      toast('사진을 저장했습니다');
+      toast(slot.slot === 'extra' ? '사진을 저장했습니다. 옆 칸에 이름을 적어 주세요' : '사진을 저장했습니다');
     } catch (err) { toast(err.message || '사진을 저장하지 못했습니다'); }
     buildPhotos();
   });
@@ -673,18 +663,30 @@ function renderEdit(rec) {
     const box = (name, x) => `<div><span>${name}</span><b>${x === null ? '-' : x.toFixed(1)} Pa</b></div>`;
     const dif = (a, b2) => (v[a] === null || v[b2] === null ? null : v[a] - v[b2]);
     const ab = (x) => (x === null ? null : Math.abs(x));
-    $('#sums').innerHTML = cur().kind === 'ahu'
-      ? box('RF 합산', dif('rfOut', 'rfIn')) + box('필터 차압', ab(dif('filtBefore', 'filtAfter'))) + box('SF 합산', dif('sfOut', 'sfIn'))
-      : box('흡입·토출 합산', dif('fanOut', 'fanIn'));
+    if (cur().kind === 'fan') { // 송풍기: 실측(흡입·토출 합산)을 정압 칸 안에 보여 준다
+      const x = dif('fanOut', 'fanIn'), el = $('#fanAct');
+      if (el) el.textContent = x === null ? '-' : x.toFixed(1);
+      $('#sums').innerHTML = '';
+      return;
+    }
+    $('#sums').innerHTML = box('RF 합산', dif('rfOut', 'rfIn')) + box('필터 차압', ab(dif('filtBefore', 'filtAfter'))) + box('SF 합산', dif('sfOut', 'sfIn'));
   }
 
   function buildStatic() {
     const r = cur();
     const vals = store.getStatic(id);
-    $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '송풍기 정압 측정결과 (Pa)';
+    $('#stTitle').textContent = r.kind === 'ahu' ? '공조기 부속장치별 정압 측정결과 (Pa)' : '정압측정(Pa)';
     const items = STATIC_ITEMS[r.kind];
-    $('#st').style.gridTemplateColumns = `repeat(${items.length},1fr)`;
-    $('#st').innerHTML = items.map(([k, label, sign]) => signedCell(k, label, sign, vals[k])).join('');
+    if (r.kind === 'fan') { // 설계 · 실측(자동: 흡입·토출 합산) · 흡입 · 토출
+      $('#st').style.gridTemplateColumns = 'repeat(4,1fr)';
+      $('#st').innerHTML = `<div class="si"><label>설계</label><input data-m="fanD" inputmode="decimal" autocomplete="off" value="${num(vals.fanD)}"></div>` +
+        '<div class="si"><label>실측</label><b id="fanAct" class="fact">-</b></div>' +
+        signedCell('fanIn', '흡입', '-', vals.fanIn) + signedCell('fanOut', '토출', '+', vals.fanOut);
+      $('#st').querySelectorAll('[data-m]').forEach((el) => el.addEventListener('input', () => { store.setStatic(id, el.dataset.m, parseNum(el.value)); }));
+    } else {
+      $('#st').style.gridTemplateColumns = `repeat(${items.length},1fr)`;
+      $('#st').innerHTML = items.map(([k, label, sign]) => signedCell(k, label, sign, vals[k])).join('');
+    }
     wireSigned($('#st'));
     // 덕트정압(부호 있음) + 전류·전압·회전수(설계/측정)
     const m = Object.fromEntries(MOTOR_ITEMS.map(([k, l, u]) => [k, [l, u]]));
@@ -701,34 +703,28 @@ function renderEdit(rec) {
       : '장비번호를 적으면 같은 장비의 다른 시트와 이 값들이 공유됩니다';
   }
 
-  buildPos(); buildSize(); buildResult(); buildStatic(); updateSv(); buildPhotos();
+  buildPos(); buildSize(); buildResult(); buildStatic(); histBtns(); buildPhotos();
 }
 
 // ---------- 라우팅 ----------
 function route() {
   const h = location.hash;
   let m = h.match(/^#\/r\/(.+)$/);
-  // 다른 화면으로 나가는 중이고 저장 전 변경이 있으면 아래 화면을 그린 뒤 묻는다
-  let ask = false;
-  if (draft && !(m && m[1] === draft.id)) {
-    if (!store.get(draft.id) || !isDirty()) setDraft(null); else ask = true;
-  }
   if (m) {
     const rec = store.get(m[1]);
-    if (!rec) { location.replace('#/'); return; }
-    if (!draft) { setDraft({ id: rec.id, snap: store.snapshotRecord(rec.id), isNew: pendingNew === rec.id }); }
-    pendingNew = null;
+    if (!rec) { histEnd(); location.replace('#/'); return; }
+    histStart(rec.id);
     renderEdit(rec);
   } else if ((m = h.match(/^#\/s\/(.+)$/))) {
+    histEnd();
     const s = store.sites().find((x) => x.id === m[1]);
     if (!s) { location.replace('#/'); return; }
     renderSite(s);
-  } else renderHome();
+  } else { histEnd(); renderHome(); }
   window.scrollTo(0, 0);
-  if (ask) leavePrompt();
 }
-app.addEventListener('input', updateSv);
-app.addEventListener('click', () => setTimeout(updateSv, 0));
+app.addEventListener('input', histSched);
+app.addEventListener('click', () => setTimeout(histSched, 0));
 addEventListener('hashchange', route);
 route();
 navigator.storage?.persist?.(); // 저장 공간이 부족해도 현장 데이터를 지우지 않도록 요청

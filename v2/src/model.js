@@ -23,7 +23,9 @@ export const MOTOR_ITEMS = [
   ['voltD', '전압 설계', 'V'], ['voltM', '전압 측정', 'V'],
   ['rpmD', '회전수 설계', 'rpm'], ['rpmM', '회전수 측정', 'rpm'],
 ];
-export const itemsOf = (kind) => [...(STATIC_ITEMS[kind] || []), ...MOTOR_ITEMS.map(([k, l, u]) => [k, `${l}(${u})`, ''])];
+// 송풍기만 정압 설계값(fanD)을 하나 더 가진다. 실측(흡입·토출 합산)은 저장하지 않고 계산한다.
+export const FAN_EXTRA = [['fanD', '정압 설계(Pa)', '']];
+export const itemsOf = (kind) => [...(STATIC_ITEMS[kind] || []), ...MOTOR_ITEMS.map(([k, l, u]) => [k, `${l}(${u})`, '']), ...(kind === 'fan' ? FAN_EXTRA : [])];
 
 // 측정위치(SA/RA/OA/EA…)마다 각형 크기·설계풍량·풍속값이 따로 있다.
 // 기록의 w/h/designCmh/values 는 현재 위치 것이고, 나머지 위치는 rec.ducts[pos]에 보관한다.

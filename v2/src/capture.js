@@ -140,21 +140,21 @@ export function renderSheetPng(data, part = 1) {
     text(it.value === null ? '' : sg(it.value), x + sw / 2, y + 36, { px: 15, bold: true, align: 'center', color: it.value !== null && it.value < 0 ? '#c00' : '#111' });
   });
   y += 52 + 8;
-  const sw2 = (W - PAD * 2 - (st.sums.length - 1) * 6) / st.sums.length;
+  const sw2 = (W - PAD * 2 - (st.sums.length - 1) * 6) / Math.max(1, st.sums.length);
   st.sums.forEach((it, i) => {
     const x = PAD + i * (sw2 + 6);
     rect(x, y, sw2, 44, '#eef4fb', null, 8);
     text(it.label, x + sw2 / 2, y + 13, { px: 11, color: BLUE, align: 'center' });
     text(it.value === null ? '-' : f1(it.value) + ' Pa', x + sw2 / 2, y + 31, { px: 15, bold: true, align: 'center' });
   });
-  y += 44 + 14;
+  y += st.sums.length ? 44 + 14 : 6;
 
   // ---- 덕트정압·전류·전압·회전수 ----
   text('덕트정압 · 전류 · 전압 · 회전수', PAD, y + 8, { px: 14, bold: true });
   y += 26;
   const x1 = PAD + 130, full = W - PAD - x1, bw = (full - 8) / 2, x2 = x1 + bw + 8;
   // 덕트정압: 한 칸
-  text('덕트정압 (Pa)', PAD, y + 14, { px: 13, bold: true, color: '#334' });
+  text('덕트정압(Pa)', PAD, y + 14, { px: 13, bold: true, color: '#334' });
   rect(x1, y + 2, full, 26, '#fff', '#d1d5db', 6);
   if (data.duct !== null && data.duct !== undefined) text(sg(data.duct), x1 + full / 2, y + 15, { px: 14, bold: true, align: 'center', color: data.duct < 0 ? '#c00' : '#111' });
   y += 38;

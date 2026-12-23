@@ -113,17 +113,20 @@ function recordSheet(S, rec, no, ctx, author, name) {
 
   // 부속장치별 정압
   const v = ctx.staticOf ? ctx.staticOf(rec) || {} : {};
-  sh.box(r, 1, r, COLS, '부속장치별 정압 측정결과 (Pa)', st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;
+  sh.box(r, 1, r, COLS, (rec.kind === 'fan' ? '정압측정(Pa)' : '부속장치별 정압 측정결과 (Pa)'), st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;
   const hd = st({ b: 1, bg: LIGHT, bd: 1, al: 'c' }), nv = st({ bd: 1, al: 'c', nf: '0.0' });
   const items = STATIC_ITEMS[rec.kind] || [];
-  sh.set(r, 1, '항목', hd); items.forEach(([, l], i) => sh.set(r, 2 + i, l, hd)); r++;
-  sh.set(r, 1, '측정값', hd); items.forEach(([k], i) => sh.set(r, 2 + i, typeof v[k] === 'number' ? v[k] : null, nv)); sh.rowH[r] = 22; r++;
-  const sums = rec.kind === 'ahu'
-    ? [['RF 합산', dif(v, 'rfOut', 'rfIn')], ['필터 차압', (() => { const x = dif(v, 'filtBefore', 'filtAfter'); return x === null ? null : Math.abs(x); })()], ['SF 합산', dif(v, 'sfOut', 'sfIn')]]
-    : [['흡입·토출 합산', dif(v, 'fanOut', 'fanIn')]];
-  const sw = rec.kind === 'ahu' ? 2 : 2;
-  sh.set(r, 1, '합산', hd); sums.forEach(([l], i) => sh.box(r, 2 + i * sw, r, 1 + (i + 1) * sw, l, hd)); r++;
-  sh.set(r, 1, '결과', hd); sums.forEach(([, x], i) => sh.box(r, 2 + i * sw, r, 1 + (i + 1) * sw, round(x, 1), st({ bd: 1, al: 'c', b: 1, nf: '0.0' }))); sh.rowH[r] = 22; r += 2;
+  const fanAct = dif(v, 'fanOut', 'fanIn');
+  const cols = rec.kind === 'fan'
+    ? [['설계', v.fanD], ['실측', fanAct], ['흡입', v.fanIn], ['토출', v.fanOut]]
+    : items.map(([k, l]) => [l, v[k]]);
+  sh.set(r, 1, '항목', hd); cols.forEach(([l], i) => sh.set(r, 2 + i, l, hd)); r++;
+  sh.set(r, 1, '측정값', hd); cols.forEach(([, x], i) => sh.set(r, 2 + i, typeof x === 'number' ? x : null, nv)); sh.rowH[r] = 22; r++;
+  if (rec.kind === 'ahu') {
+    const sums = [['RF 합산', dif(v, 'rfOut', 'rfIn')], ['필터 차압', (() => { const x = dif(v, 'filtBefore', 'filtAfter'); return x === null ? null : Math.abs(x); })()], ['SF 합산', dif(v, 'sfOut', 'sfIn')]];
+    sh.set(r, 1, '합산', hd); sums.forEach(([l], i) => sh.box(r, 2 + i * 2, r, 1 + (i + 1) * 2, l, hd)); r++;
+    sh.set(r, 1, '결과', hd); sums.forEach(([, x], i) => sh.box(r, 2 + i * 2, r, 1 + (i + 1) * 2, round(x, 1), st({ bd: 1, al: 'c', b: 1, nf: '0.0' }))); sh.rowH[r] = 22; r += 2;
+  } else r++;
 
   // 덕트정압·전류·전압·회전수
   sh.box(r, 1, r, COLS, '덕트정압 · 전류 · 전압 · 회전수', st({ b: 1, sz: 11, color: 'FFFFFF', bg: '3F6EA8' })); sh.rowH[r] = 24; r++;

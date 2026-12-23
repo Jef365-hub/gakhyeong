@@ -22,6 +22,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 export const photoDb = {
   add: (p) => run('readwrite', (s) => s.add({ id: newId(), createdAt: Date.now(), saved: false, ...p })),
   remove: (id) => run('readwrite', (s) => s.delete(id)),
+  async setLabel(id, label) { const p = await run('readonly', (s) => s.get(id)); if (p) await run('readwrite', (s) => s.put({ ...p, label })); },
   async byRecs(recIds) {
     const all = await Promise.all(recIds.map((rid) => run('readonly', (s) => s.index('recId').getAll(rid))));
     return all.flat().sort((a, b) => a.createdAt - b.createdAt);
