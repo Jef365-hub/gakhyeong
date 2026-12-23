@@ -58,13 +58,17 @@ async function shareSite(site, records) {
   let photos = [];
   try { photos = await photoDb.byRecs(records.map((r) => r.id)); } catch { /* 사진 없이 진행 */ }
   const ctx = { siteName, statics: store.staticRows(records) };
-  const entries = [{ name: `각형측정_${sf(site.name) || '현장'}.xlsx`, data: buildXlsx(records, store.getAuthor(), ctx) }];
+  const xlsxName = `각형측정_${sf(site.name) || '현장'}.xlsx`;
+  const xlsxBlob = new Blob([buildXlsx(records, store.getAuthor(), ctx)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const entries = [{ name: xlsxName, data: xlsxBlob }];
+  const loose = [new File([xlsxBlob], xlsxName, { type: xlsxBlob.type })]; // zip을 못 보내는 기기용: 낱개 파일
   const extraN = {};
   photos.forEach((p) => {
     const rec = store.get(p.recId);
     if (!rec) return;
     const n = p.slot === 'extra' ? (extraN[p.recId] = (extraN[p.recId] || 0) + 1) : 0;
     entries.push({ name: `사진/${sf(rec.equipNo) || '장비번호없음'}/${photoName(rec, p, n)}`, data: p.blob });
+    loose.push(new File([p.blob], photoName(rec, p, n), { type: 'image/jpeg' }));
   });
   const d = new Date(), q = (n) => String(n).padStart(2, '0');
   const name = `${sf(site.name) || '현장'}_${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
@@ -73,15 +77,21 @@ async function shareSite(site, records) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
-    <button class="btn" data-a="share">📤 공유 (카톡 등)</button><button class="btn g" data-a="save">다운로드 폴더에 저장</button><button class="btn d" data-a="x">닫기</button></div>`;
+    <button class="btn" data-a="share">📤 공유(카톡)</button><button class="btn g" data-a="save">다운로드 폴더에 저장</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b && e.target !== ov) return;
     const a = b ? b.dataset.a : 'x';
     if (a === 'share') {
-      if (!navigator.canShare?.({ files: [file] })) return toast('이 기기는 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
-      try { await navigator.share({ files: [file], title: name }); ov.remove(); }
-      catch (err) { if (err.name !== 'AbortError') toast('공유하지 못했습니다. 「다운로드 폴더에 저장」을 누르세요'); }
+      // zip을 보낼 수 있으면 zip, 크롬이 zip을 막으면 엑셀+사진을 낱개 파일로 한꺼번에 보낸다
+      const sets = [[file], loose].filter((fs) => navigator.canShare?.({ files: fs }));
+      if (!sets.length) return toast('이 기기는 파일 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
+      let lastErr;
+      for (const fs of sets) {
+        try { await navigator.share({ files: fs, title: site.name }); ov.remove(); return; }
+        catch (err) { if (err.name === 'AbortError') return; lastErr = err; }
+      }
+      toast(`공유하지 못했습니다(${lastErr?.name || '오류'}). 「다운로드 폴더에 저장」을 누르세요`);
       return;
     }
     if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
@@ -319,7 +329,7 @@ function renderSite(site) {
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
-    <div class="btns"><button class="btn" id="shareSite">📤 현장 공유 (엑셀+사진)</button></div>
+    <div class="btns"><button class="btn" id="shareSite">📤 공유(카톡)</button></div>
     ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
