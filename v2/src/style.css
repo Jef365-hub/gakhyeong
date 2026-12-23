@@ -148,3 +148,5 @@ table.g input.neg{color:#c00;font-weight:700}
 .mt .mp input{flex:none;width:100%;box-sizing:border-box;padding:8px 0;font-size:13px;font-weight:700}
 
 .btns #savePhotos,.btns #shot{flex:1}
+.pname{text-align:center}
+.pname::placeholder{text-align:center}
