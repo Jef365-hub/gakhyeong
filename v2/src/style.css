@@ -128,3 +128,5 @@ table.g input.neg{color:#c00;font-weight:700}
 .photos .btn[disabled]{opacity:.45}
 .lnk{border:0;background:none;color:#1d4e89;text-decoration:underline;font-size:11px;padding:0 4px;font-family:inherit}
 .pbig{width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:#000}
+.gauto{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:#1d4e89}
+.gauto input{width:20px;height:20px}

@@ -73,6 +73,17 @@ export function isoDate(t = Date.now()) {
 }
 
 // 정압처럼 음수가 가능한 값: 앞의 -(또는 유니코드 −) 한 개만 허용, 나머지는 parseNum 규칙
+// 소수점 자동: 숫자만 치면 끝 두 자리가 소수점 아래 (123 → 1.23, 1230 → 12.30)
+// deleting=true 이고 숫자가 모두 0이면 칸을 비운다(백스페이스로 끝까지 지울 수 있게)
+export function autoDecimal(text, deleting = false) {
+  const s = String(text ?? '').trim();
+  const neg = s.startsWith('-') || s.startsWith('\u2212');
+  const digits = s.replace(/\D/g, '').slice(0, 7);
+  if (digits === '' || (deleting && /^0+$/.test(digits))) return { text: neg ? '-' : '', value: null };
+  const n = Number(digits) / 100;
+  return { text: (neg ? '-' : '') + n.toFixed(2), value: neg && n !== 0 ? -n : n };
+}
+
 export function parseSigned(text) {
   let s = String(text ?? '').trim();
   let neg = false;

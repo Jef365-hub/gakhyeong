@@ -1,4 +1,4 @@
-import { markings, calculate, parseSigned, parseNum, estimates, prevCell, ZW, stripZw, visibleValues, nextCell } from './calc.js';
+import { autoDecimal, markings, calculate, parseSigned, parseNum, estimates, prevCell, ZW, stripZw, visibleValues, nextCell } from './calc.js';
 import { KINDS, POSITIONS, STATIC_ITEMS, MOTOR_ITEMS, PHOTO_SLOTS, photoFileName, ductsOf, posLabel } from './model.js';
 import { createStore } from './store.js';
 import { buildXlsx } from './xlsx.js';
@@ -513,12 +513,15 @@ function renderEdit(rec) {
       : `${title}<br>길이를 입력하세요`;
     $('#mk').innerHTML = `<div>${box('덕트 표기', mw, r.w)}</div><div>${box('피토관 표기', mh, r.h)}</div>`;
     if (!mw.count || !mh.count) { $('#grid').innerHTML = ''; return; }
+    const auto = localStorage.getItem('gak-auto-dec') !== '0';
     let t = '<table class="g"><tr><th></th>' + mw.positions.map((p, i) => `<th>${i + 1}<br>${p}</th>`).join('') + '</tr>';
     visibleValues(r).forEach((row, ri) => {
       t += `<tr><td class="h">${'ABCDEFGH'[ri]}<br>${mh.positions[ri]}</td>` +
-        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="${v < 0 ? 'neg' : ''}" value="${ZW}${num(v)}"></td>`).join('') + '</tr>';
+        row.map((v, ci) => `<td><input data-r="${ri}" data-c="${ci}" inputmode="decimal" enterkeyhint="next" autocomplete="off" class="${v < 0 ? 'neg' : ''}" value="${ZW}${v === null || v === undefined ? '' : (auto ? Number(v).toFixed(2) : num(v))}"></td>`).join('') + '</tr>';
     });
-    $('#grid').innerHTML = '<div class="gtool"><button type="button" id="gneg">± 선택한 칸 부호 바꾸기 (와류 시 −)</button></div>' + t + '</table>';
+    $('#grid').innerHTML = '<div class="gtool"><button type="button" id="gneg">± 선택한 칸 부호 바꾸기 (와류 시 −)</button>' +
+      `<label class="gauto"><input type="checkbox" id="gauto" ${auto ? 'checked' : ''}> 소수점 자동 (123 → 1.23)</label></div>` + t + '</table>';
+    $('#gauto').onchange = (e) => { localStorage.setItem('gak-auto-dec', e.target.checked ? '1' : '0'); buildSize(); };
     let last = null;
     $('#gneg').addEventListener('mousedown', (e) => e.preventDefault());
     $('#gneg').onclick = () => {
@@ -548,17 +551,23 @@ function renderEdit(rec) {
           if (e.cancelable) { e.preventDefault(); goUp(el); } else pendingUp = true;
         }
       });
-      el.addEventListener('input', () => {
-        const txt = stripZw(el.value);
-        if (!el.value.startsWith(ZW)) { // 안 보이는 글자가 지워졌거나 덮어써졌다 → 되돌려 놓는다
-          if (pendingUp && txt === '') goUp(el);
+      el.addEventListener('input', (e) => {
+        let txt = stripZw(el.value), val;
+        let fix = !el.value.startsWith(ZW); // 안 보이는 글자가 지워졌거나 덮어써졌다 → 되돌려 놓는다
+        if (fix && pendingUp && txt === '') goUp(el);
+        if (auto) {
+          const a = autoDecimal(txt, !!(e.inputType && e.inputType.startsWith('delete')));
+          if (a.text !== txt) fix = true;
+          txt = a.text; val = a.value;
+        } else val = parseSigned(txt);
+        if (fix) {
           el.value = ZW + txt;
           const n = el.value.length;
           el.setSelectionRange(n, n);
         }
         pendingUp = false; was = txt;
         const v = cur().values.map((row) => row.slice());
-        v[+el.dataset.r][+el.dataset.c] = parseSigned(txt);
+        v[+el.dataset.r][+el.dataset.c] = val;
         el.classList.toggle('neg', v[+el.dataset.r][+el.dataset.c] < 0);
         store.update(id, { values: v });
         buildResult();
