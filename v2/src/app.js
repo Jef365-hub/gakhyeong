@@ -54,72 +54,27 @@ async function exportFile(records) {
   toast('다운로드 폴더에 저장했습니다. 카톡에서 파일로 보내세요');
 }
 
-// 현장 공유: 엑셀 + 명판 사진을 zip 한 개로 묶어 공유 창(카톡 등)으로 보낸다.
-// 묶는 데 시간이 걸려 공유 요청이 거부될 수 있으므로, 다 만든 뒤 「공유」 버튼을 한 번 더 눌러 보낸다.
+// 현장 저장: 엑셀 + 명판 사진을 zip 한 개로 묶어 핸드폰(다운로드 폴더)에 저장한다.
 async function shareSite(site, records) {
-  if (!records.length) return toast('공유할 측정이 없습니다');
+  if (!records.length) return toast('저장할 측정이 없습니다');
   toast('묶는 중…');
   const sf = (x) => String(x ?? '').trim().replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
   let photos = [];
   try { photos = await photoDb.byRecs(records.map((r) => r.id)); } catch { /* 사진 없이 진행 */ }
   const base = excelBase(records);
-  const xlsxName = base + '.xlsx';
-  const xlsxBlob = new Blob([await xlsxBytes(records)], { type: XLSX_TYPE });
-  const entries = [{ name: xlsxName, data: xlsxBlob }];
-  const loose = [new File([xlsxBlob], xlsxName, { type: XLSX_TYPE })]; // zip이 막히는 기기용: 엑셀+사진 낱개
+  const entries = [{ name: base + '.xlsx', data: new Blob([await xlsxBytes(records)], { type: XLSX_TYPE }) }];
   const extraN = {};
   photos.forEach((p) => {
     const rec = store.get(p.recId);
     if (!rec) return;
     const n = p.slot === 'extra' ? (extraN[p.recId] = (extraN[p.recId] || 0) + 1) : 0;
     entries.push({ name: `사진/${sf(rec.equipNo) || '장비번호없음'}/${photoName(rec, p, n)}`, data: p.blob });
-    loose.push(new File([p.blob], photoName(rec, p, n), { type: 'image/jpeg' }));
   });
   const d = new Date(), q = (n) => String(n).padStart(2, '0');
   const name = `${base}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
   const blob = await buildZip(entries);
-  const file = new File([blob], name, { type: 'application/zip' });
-  // 공유 창으로 바로 보내기: 'ok' 보냄 / 'abort' 사용자가 닫음 / 'fail' 이 기기에서 안 됨
-  const trySend = async () => {
-    if (!navigator.share || !navigator.canShare) return 'fail';
-    for (const fs of [[file], loose]) {
-      if (!navigator.canShare({ files: fs })) continue;
-      try { await navigator.share({ files: fs, title: site.name }); return 'ok'; }
-      catch (err) { if (err.name === 'AbortError') return 'abort'; }
-    }
-    return 'fail';
-  };
-  // 한 번 누르면 바로 공유 창을 띄워 본다(되는 폰은 여기서 끝). 안 되는 폰만 아래 창으로 넘어간다.
-  const first = await trySend();
-  if (first === 'ok' || first === 'abort') return;
-  const ov = document.createElement('div');
-  ov.className = 'overlay';
-  ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
-    <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
-    <button class="btn" data-a="kakao" style="display:flex;align-items:center;justify-content:center;gap:8px"><img src="icons/kakaotalk.png" alt="" width="24" height="24" style="border-radius:6px">카톡으로 내보내기</button>
-    <a class="btn" id="kkOpen" hidden href="intent://launch#Intent;scheme=kakaotalk;package=com.kakao.talk;end" style="display:none;text-align:center;text-decoration:none">카카오톡 열기 (여기를 누르세요)</a><a class="btn" id="myOpen" href="intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.sec.android.app.myfiles;end" style="display:none;text-align:center;text-decoration:none">📂 내 파일 열기 (여기를 누르세요)</a><button class="btn g" data-a="save" style="text-align:center">📁 핸드폰에 저장하기</button><button class="btn d" data-a="x">닫기</button></div>`;
-  ov.addEventListener('click', async (e) => {
-    const bt = e.target.closest('button');
-    if (!bt && e.target !== ov) return;
-    const a = bt ? bt.dataset.a : 'x';
-    if (a === 'kakao') {
-      const res = await trySend(); // 이 폰이 막혀 있으면 곧바로 저장 방식으로 넘어간다
-      if (res === 'ok') { ov.remove(); return; }
-      if (res === 'abort') return;
-      downloadBlob(file, name);
-      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 아래 「카카오톡 열기」를 누른 뒤<br>① 나와의 채팅 → ② + → ③ 파일 → ④ 내 파일 → 다운로드에서<br>방금 저장한 zip을 고르세요.';
-      const kk = ov.querySelector('#kkOpen'); kk.hidden = false; kk.style.display = 'block';
-      return;
-    }
-    if (a === 'save') {
-      downloadBlob(file, name);
-      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 아래 「내 파일 열기」를 누른 뒤<br>방금 받은 zip을 길게 눌러 → 공유 → 카카오톡을 고르세요.<br>(안 열리면 내 파일 앱 → 다운로드 폴더)';
-      ov.querySelector('#myOpen').style.display = 'block';
-      return;
-    }
-    ov.remove();
-  });
-  document.body.appendChild(ov);
+  downloadBlob(new File([blob], name, { type: 'application/zip' }), name);
+  toast(`다운로드 폴더에 저장했습니다 (측정 ${records.length}건·사진 ${photos.length}장)`);
 }
 
 // 시트 전체를 이미지(PNG) 한 장으로 만들어 공유/저장
@@ -351,7 +306,7 @@ function renderSite(site) {
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
-    <div class="btns"><button class="btn" id="shareSite" style="text-align:center">📤 파일 내보내기</button></div>
+    <div class="btns"><button class="btn" id="shareSite" style="text-align:center">📁 핸드폰에 저장하기</button></div>
     ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
