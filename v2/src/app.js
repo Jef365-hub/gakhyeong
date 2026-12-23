@@ -61,43 +61,31 @@ async function shareSite(site, records) {
   const xlsxName = `각형측정_${sf(site.name) || '현장'}.xlsx`;
   const xlsxBlob = new Blob([buildXlsx(records, store.getAuthor(), ctx)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const entries = [{ name: xlsxName, data: xlsxBlob }];
-  const loose = [new File([xlsxBlob], xlsxName, { type: xlsxBlob.type })]; // zip을 못 보내는 기기용: 낱개 파일
   const extraN = {};
   photos.forEach((p) => {
     const rec = store.get(p.recId);
     if (!rec) return;
     const n = p.slot === 'extra' ? (extraN[p.recId] = (extraN[p.recId] || 0) + 1) : 0;
     entries.push({ name: `사진/${sf(rec.equipNo) || '장비번호없음'}/${photoName(rec, p, n)}`, data: p.blob });
-    loose.push(new File([p.blob], photoName(rec, p, n), { type: 'image/jpeg' }));
   });
   const d = new Date(), q = (n) => String(n).padStart(2, '0');
   const name = `${sf(site.name) || '현장'}_${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
   const blob = await buildZip(entries);
   const file = new File([blob], name, { type: 'application/zip' });
-  let step = 0;
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
-    <small id="shMsg" style="color:#c0152b;font-weight:600"></small>
-    <button class="btn" data-a="share">📤 공유(카톡)</button><button class="btn g" data-a="save">다운로드 폴더에 저장</button><button class="btn d" data-a="x">닫기</button></div>`;
-  ov.addEventListener('click', async (e) => {
-    const b = e.target.closest('button');
-    if (!b && e.target !== ov) return;
-    const a = b ? b.dataset.a : 'x';
-    if (a === 'share') {
-      // 한 번 누를 때 한 방식만 시도한다(공유 요청은 한 번 쓰면 다시 못 쓴다). 실패하면 다음 방식으로 넘어가고 다시 누르게 한다.
-      const msg = (t) => { ov.querySelector('#shMsg').textContent = t; toast(t); };
-      if (!navigator.share || !navigator.canShare) return msg('이 브라우저는 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
-      const tries = [['압축 파일 1개', [file]], ['엑셀+사진 낱개 파일', loose], ['엑셀 파일만', loose.slice(0, 1)]];
-      while (step < tries.length && !navigator.canShare({ files: tries[step][1] })) step++;
-      if (step >= tries.length) return msg('이 기기는 파일 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
-      const [label, fs] = tries[step];
-      try { await navigator.share({ files: fs, title: site.name }); ov.remove(); }
-      catch (err) {
-        if (err.name === 'AbortError') return;
-        step++;
-        msg(`${label} 공유 실패(${err.name}). ${step < tries.length ? '한 번 더 누르면 다른 방식으로 시도합니다' : '「다운로드 폴더에 저장」을 누르세요'}`);
-      }
+    <small id="shMsg" style="color:#1d4e89;font-weight:600;line-height:1.6"></small>
+    <button class="btn" data-a="kakao">💬 카톡으로 보내기</button><button class="btn g" data-a="save">다운로드 폴더에 저장만 하기</button><button class="btn d" data-a="x">닫기</button></div>`;
+  ov.addEventListener('click', (e) => {
+    const bt = e.target.closest('button');
+    if (!bt && e.target !== ov) return;
+    const a = bt ? bt.dataset.a : 'x';
+    if (a === 'kakao') {
+      // 웹앱은 카톡 대화창에 파일을 직접 넣을 수 없다 → 파일을 저장하고 카카오톡을 열어, 나와의 채팅에서 고르게 한다
+      downloadBlob(file, name);
+      ov.querySelector('#shMsg').innerHTML = '저장했습니다. 카카오톡이 열리면<br>① 나와의 채팅 → ② + → ③ 파일 → ④ 내 파일 → 다운로드에서<br>방금 저장한 zip을 고르세요.';
+      setTimeout(() => { location.href = 'intent://#Intent;package=com.kakao.talk;end'; }, 1500);
       return;
     }
     if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
@@ -335,7 +323,7 @@ function renderSite(site) {
     <div class="btns"><button class="btn" id="newRec">+ 새 측정</button></div>
     ${groups.length ? groups.map((g) => `<div class="grp">${g.key ? esc(g.key) : '장비번호 없음'} <span>${g.items.length}건</span></div>${g.items.map(cardHtml).join('')}`).join('')
       : '<div class="empty">측정이 없습니다.<br>「+ 새 측정」을 눌러 시작하세요.</div>'}
-    <div class="btns"><button class="btn" id="shareSite">📤 공유(카톡)</button></div>
+    <div class="btns"><button class="btn" id="shareSite">💬 카톡으로 보내기</button></div>
     ${backupRow}
     <div class="btns"><button class="btn g" id="renSite">현장명 변경</button><button class="btn d" id="delSite">현장 삭제</button></div>`;
   app.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filter = b.dataset.f; renderSite(site); }; });
