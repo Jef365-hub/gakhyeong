@@ -34,7 +34,7 @@ table.g input:focus{outline:2px solid #1d4e89;outline-offset:-2px;background:#ff
 .chip{min-width:74px;text-align:center;padding:6px 8px;border-radius:8px;font-weight:700;font-size:15px;background:#e6e9ee;color:#556}
 .chip.ok{background:#e4f5e8;color:#1b6b34}.chip.bad{background:#ff1030;color:#fff}
 .empty{text-align:center;color:#889;padding:40px 14px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{z-index:60;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:.95}
 
 /* ---- v2 ---- */

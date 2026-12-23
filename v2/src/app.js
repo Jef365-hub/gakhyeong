@@ -74,24 +74,30 @@ async function shareSite(site, records) {
   const name = `${sf(site.name) || '현장'}_${d.getFullYear()}${q(d.getMonth() + 1)}${q(d.getDate())}_${q(d.getHours())}${q(d.getMinutes())}.zip`;
   const blob = await buildZip(entries);
   const file = new File([blob], name, { type: 'application/zip' });
+  let step = 0;
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="sheet"><b>${esc(site.name)} 압축 완료</b><small>측정 ${records.length}건 · 사진 ${photos.length}장 · ${mb(blob.size)}MB<br>${esc(name)}</small>
+    <small id="shMsg" style="color:#c0152b;font-weight:600"></small>
     <button class="btn" data-a="share">📤 공유(카톡)</button><button class="btn g" data-a="save">다운로드 폴더에 저장</button><button class="btn d" data-a="x">닫기</button></div>`;
   ov.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b && e.target !== ov) return;
     const a = b ? b.dataset.a : 'x';
     if (a === 'share') {
-      // zip을 보낼 수 있으면 zip, 크롬이 zip을 막으면 엑셀+사진을 낱개 파일로 한꺼번에 보낸다
-      const sets = [[file], loose].filter((fs) => navigator.canShare?.({ files: fs }));
-      if (!sets.length) return toast('이 기기는 파일 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
-      let lastErr;
-      for (const fs of sets) {
-        try { await navigator.share({ files: fs, title: site.name }); ov.remove(); return; }
-        catch (err) { if (err.name === 'AbortError') return; lastErr = err; }
+      // 한 번 누를 때 한 방식만 시도한다(공유 요청은 한 번 쓰면 다시 못 쓴다). 실패하면 다음 방식으로 넘어가고 다시 누르게 한다.
+      const msg = (t) => { ov.querySelector('#shMsg').textContent = t; toast(t); };
+      if (!navigator.share || !navigator.canShare) return msg('이 브라우저는 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
+      const tries = [['압축 파일 1개', [file]], ['엑셀+사진 낱개 파일', loose], ['엑셀 파일만', loose.slice(0, 1)]];
+      while (step < tries.length && !navigator.canShare({ files: tries[step][1] })) step++;
+      if (step >= tries.length) return msg('이 기기는 파일 공유를 지원하지 않습니다. 「다운로드 폴더에 저장」을 누르세요');
+      const [label, fs] = tries[step];
+      try { await navigator.share({ files: fs, title: site.name }); ov.remove(); }
+      catch (err) {
+        if (err.name === 'AbortError') return;
+        step++;
+        msg(`${label} 공유 실패(${err.name}). ${step < tries.length ? '한 번 더 누르면 다른 방식으로 시도합니다' : '「다운로드 폴더에 저장」을 누르세요'}`);
       }
-      toast(`공유하지 못했습니다(${lastErr?.name || '오류'}). 「다운로드 폴더에 저장」을 누르세요`);
       return;
     }
     if (a === 'save') { downloadBlob(file, name); toast('다운로드 폴더에 저장했습니다'); return; }
