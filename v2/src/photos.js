@@ -46,17 +46,18 @@ export const photoDb = {
   },
 };
 
-// 긴 변 1600px JPEG(글씨를 읽기에 충분) + 240px 미리보기
+// 가로 1000×750 이내(세로 사진은 750×1000) JPEG + 240px 미리보기
 export async function processImage(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = (max) => Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const make = (max, q) => {
-    const k = scale(max), c = document.createElement('canvas');
+  // 긴 변 최대 1000px, 짧은 변 최대 750px(가로 사진 1000×750, 세로 사진 750×1000). 비율은 유지하고 키우지는 않는다.
+  const scale = (long, short) => Math.min(1, long / Math.max(bmp.width, bmp.height), short / Math.min(bmp.width, bmp.height));
+  const make = (long, short, q) => {
+    const k = scale(long, short), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('사진을 처리하지 못했습니다'))), 'image/jpeg', q));
   };
-  const out = { blob: await make(1600, 0.82), thumb: await make(240, 0.7) };
+  const out = { blob: await make(1000, 750, 0.82), thumb: await make(240, 180, 0.7) };
   bmp.close?.();
   return out;
 }
